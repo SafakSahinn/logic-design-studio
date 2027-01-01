@@ -132,8 +132,9 @@ export const COLOR_SNAKE_C = String.raw`// Color Snake: a snake game on the tile
 //
 // Timing
 //   The game runs in frames of FRAME_CYCLES clock cycles: 105 cycles at the preset's 4.2 kHz clock is 40 frames a
-//   second. A step (one cell) takes STEP_FRAMES[speed] frames: 8 frames, 5 cells a second, at speed 1. A frame
-//   between steps only moves the sprites; the step frame also writes 2 cells and the sprites' tiles.
+//   second. A step (one cell) takes STEP_FRAMES[speed] frames: 8 frames, 5 cells a second, at speed 1. Every frame
+//   moves the sprites first; the work of the next step is spread over three of the frames (see "the steps"), so
+//   the sprites move evenly at each speed, also at speed 6 with 3 frames a cell.
 #include "tilesprite.h"
 
 #define FRAME_CYCLES 105 /* 4.2 kHz / 40: 40 frames a second (the tests too: they check the pacing) */
@@ -289,10 +290,8 @@ static void fill8(unsigned int addr, unsigned int value, unsigned int n8) {
   }
 }
 
-/* A cell of the field as one kind of cell: its 2 x 2 map entries, 2 rows of 2 */
-static void put_cell(unsigned int cell, unsigned int kind) {
-  const unsigned short *e = CELLS[kind];
-  unsigned int a = cell_addr(cell);
+/* The 2 x 2 map entries e of a cell at map address a, 2 rows of 2 */
+static inline void put_cell_at(unsigned int a, const unsigned short *e) {
   TS_VADDR = a;
   TS_VDATA = e[0];
   TS_VDATA = e[1];
@@ -300,6 +299,9 @@ static void put_cell(unsigned int cell, unsigned int kind) {
   TS_VDATA = e[2];
   TS_VDATA = e[3];
 }
+
+/* A cell of the field as one kind of cell */
+static void put_cell(unsigned int cell, unsigned int kind) { put_cell_at(cell_addr(cell), CELLS[kind]); }
 
 /* The video memory: palettes, tiles, an empty map and no sprites (it keeps its words through RESET) */
 static void setup_chip(void) {
@@ -362,6 +364,7 @@ static void clear_field(void) {
 
 static unsigned char taken[256];  /* 1 under a wall or the snake, and for the numbers round the field */
 static unsigned char body[256];   /* the snake's cells, a ring from the tail to the head */
+static unsigned char dirs[256];   /* the way the head went into each of them (the tail follows the same ways) */
 static unsigned int head, tail;   /* ring positions of the head's and the tail's cells */
 static unsigned int head_dir, tail_dir;
 static int head_xy[2], tail_xy[2];         /* the left sprites' X and Y in pixels (the right ones are 8 further) */
@@ -445,18 +448,17 @@ static unsigned int body_kind(unsigned int din, unsigned int dout) {
   return k;
 }
 
-/* A sprite pair at xy (the left half there, the right one 8 pixels on) showing the picture tile_h going in direction
-   d: the picture going right or down, flipped for left or up. Flipped horizontally, the left sprite shows the
-   picture's right half. One VADDR store, then TILE, ATTR of the left sprite, X, Y, TILE, ATTR of the right one. */
-static void dress(unsigned int pair, const int xy[2], unsigned int tile_h, unsigned int d) {
+/* A sprite pair (the left half and the right one) showing the picture tile_h going in direction d: the picture going
+   right or down, flipped for left or up. Flipped horizontally, the left sprite shows the picture's right half. Only
+   TILE and ATTR of the two sprites: their X and Y stay. */
+__attribute__((noinline)) static void dress(unsigned int pair, unsigned int tile_h, unsigned int d) {
   static const unsigned char FLIP[4] = {0, 0, TS_ATTR_FLIP_H, TS_ATTR_FLIP_V};
   unsigned int t = tile_h + ((d & 1u) << 2), attr = TS_ATTR_SHOW | TS_ATTR_TALL | FLIP[d];
   unsigned int swap = d == LEFT ? 2u : 0u;
   TS_VADDR = TS_SPRITE_ADDR(pair) + 2u;
   TS_VDATA = t + swap;
   TS_VDATA = attr;
-  TS_VDATA = (unsigned int)(xy[0] + 8);
-  TS_VDATA = (unsigned int)xy[1];
+  TS_VADDR = TS_SPRITE_ADDR(pair) + 6u;
   TS_VDATA = t + (swap ^ 2u);
   TS_VDATA = attr;
 }
@@ -476,12 +478,6 @@ static void hide_sprites(void) {
   TS_VDATA = 0;
   TS_VADDR = TS_SPRITE_ADDR(3) + 3u;
   TS_VDATA = 0;
-}
-
-/* The direction from cell a to its neighbour b */
-static unsigned int dir_to(unsigned int a, unsigned int b) {
-  int d = (int)b - (int)a;
-  return d == 1 ? RIGHT : d == 16 ? DOWN : d == -1 ? LEFT : UP;
 }
 
 static void place_apple(void) {
@@ -519,6 +515,7 @@ static void new_game(void) {
   head = 2;
   for (unsigned int k = 0; k < 3; k++) {
     body[k] = (unsigned char)(c + k);
+    dirs[k] = RIGHT;
     taken[c + k] = 1;
   }
   /* every cell of the snake but the head's is body: the tail sprites cover their own */
@@ -528,8 +525,8 @@ static void new_game(void) {
   head_xy[0] = cell_x(c + 2);
   tail_xy[0] = cell_x(c);
   head_xy[1] = tail_xy[1] = cell_y(c);
-  dress(S_HEAD, head_xy, T_HEAD_H, RIGHT);
-  dress(S_TAIL, tail_xy, T_TAIL_H, RIGHT);
+  dress(S_HEAD, T_HEAD_H, RIGHT);
+  dress(S_TAIL, T_TAIL_H, RIGHT);
   place(S_HEAD, head_xy);
   place(S_TAIL, tail_xy);
   queued = 0;
@@ -554,8 +551,59 @@ static void queue_turn(void) {
     }
 }
 
-/* One step: the head goes on a cell, the tail follows unless the snake grows; 0 when the snake crashed */
-static int step(void) {
+/* ---- the steps ------------------------------------------------------------------------------------------------ */
+
+/* A step (the head on a cell, the tail after it unless the snake grows) is worked out in parts spread over the frames
+   of the step before it, so that no frame has much more work than fits in it: at speed 6 a step has 3 frames of 105
+   cycles, and a frame's own work (the wait, the buttons, the sound, the sprites) takes about 60 of them.
+     tail_part   the first frame of a step: the tail's next cell (no button changes it)
+     head_part   the frame before the last: the turn pressed by then, the head's next cell, a crash, an apple
+     the start   after the last frame, whose glide brings the sprites onto the cells: the 2 cells under them change
+                 and the sprites' pictures turn
+   The first frame of a step also counts an apple. Every frame writes the sprites first, right after its wait, so
+   they glide evenly. */
+
+/* The pixels each frame of a step glides, by speed and way (0 right or down, 1 left or up: taken off): 16 pixels
+   spread over STEP_FRAMES[speed] frames as evenly as they go (8 frames: 2 each; 3 frames: 5, 5, 6). main fills it
+   once, so a frame only looks its number up. */
+static signed char glide[MAX_SPEED + 1][2][8];
+
+static void fill_glide(void) {
+  for (unsigned int s = 1; s <= MAX_SPEED; s++) {
+    unsigned int frames = STEP_FRAMES[s], part = 0;
+    for (unsigned int f = 0; f < frames; f++) {
+      unsigned int n = 0;
+      for (part += 16; part >= frames; part -= frames) n++; /* a division with no divide */
+      glide[s][0][f] = (signed char)n;
+      glide[s][1][f] = (signed char)-(int)n;
+    }
+  }
+}
+
+/* The body cell for each way in and way out (4 * in + out), from body_kind: a look-up in the step */
+static unsigned char KIND[16];
+
+/* The next step, as tail_part and head_part work it out */
+static unsigned int next_from, next_kind;            /* the map address of the cell the head leaves, the body cell */
+static unsigned int next_tail_moves, next_tail_cell; /* the map address of the cell the tail leaves (to grass) */
+static unsigned int next_points, next_faster;        /* an apple's points, and the speed going up with it */
+
+/* The tail's part: it moves on unless the snake grows. It leaves its cell first, so the head may take that cell. */
+static inline __attribute__((always_inline)) void tail_part(void) {
+  next_tail_moves = !grow;
+  if (!next_tail_moves) {
+    grow--;
+    return;
+  }
+  unsigned int t = body[tail];
+  taken[t] = 0;
+  tail = (tail + 1) & 255u;
+  next_tail_cell = cell_addr(t);
+  tail_dir = dirs[tail];
+}
+
+/* The head's part: the turn queued (if any), the cell it goes on; 0 when the snake crashes there */
+static inline __attribute__((always_inline)) int head_part(void) {
   unsigned int d = head_dir;
   if (queued) {
     d = queue[0];
@@ -564,41 +612,36 @@ static int step(void) {
     play(TURN_SOUND);
   }
   unsigned int from = body[head], to = (from + (unsigned int)(int)DELTA[d]) & 255u;
-  unsigned int moving_tail = !grow;
-  if (moving_tail) taken[body[tail]] = 0; /* the tail moves on first, so the head may take the cell it leaves */
-  else grow--;
   if (taken[to]) return 0;
-  /* the head: the cell it leaves becomes body (under the head sprites), the sprites turn to the new way */
-  put_cell(from, body_kind(head_dir, d));
   head = (head + 1) & 255u;
   body[head] = (unsigned char)to;
+  dirs[head] = (unsigned char)d;
   taken[to] = 1;
-  if (d != head_dir) dress(S_HEAD, head_xy, T_HEAD_H, d);
+  next_from = cell_addr(from);
+  next_kind = KIND[(head_dir << 2) + d];
   head_dir = d;
-  /* the tail: the cell it leaves becomes grass (under the tail sprites), the sprites turn to its next cell */
-  if (moving_tail) {
-    unsigned int t = body[tail];
-    put_cell(t, K_GRASS);
-    tail = (tail + 1) & 255u;
-    unsigned int td = dir_to(t, body[tail]);
-    if (td != tail_dir) dress(S_TAIL, tail_xy, T_TAIL_H, td);
-    tail_dir = td;
-  }
+  next_points = 0;
   if (to == apple) {
     grow += GROW;
     apples++;
-    score = bcd_add(score, speed);
-    show_score();
-    if (apples == APPLES_PER_SPEED * speed && speed < MAX_SPEED) {
-      speed++;
-      show_speed();
-      play(SPEED_SOUND);
-    } else {
-      play(EAT_SOUND);
-    }
-    place_apple();
+    next_points = speed;
+    next_faster = apples == APPLES_PER_SPEED * speed && speed < MAX_SPEED;
+    if (next_faster) speed++; /* this step already goes at the new speed */
   }
   return 1;
+}
+
+/* An apple eaten: the points, the speed, a sound, the next apple */
+__attribute__((noinline)) static void eat_apple(unsigned int points, unsigned int faster) {
+  score = bcd_add(score, points);
+  show_score();
+  if (faster) {
+    show_speed();
+    play(SPEED_SOUND);
+  } else {
+    play(EAT_SOUND);
+  }
+  place_apple();
 }
 
 /* B again goes on; the snake stays where it is */
@@ -611,60 +654,59 @@ static void pause_game(void) {
   text(25, 28, "     ", 0);
 }
 
-/* The pixels each frame of a step glides, by speed: 16 pixels spread over STEP_FRAMES[speed] frames as evenly as
-   they go (8 frames: 2 each; 3 frames: 5, 5, 6). main fills it once, so a frame only looks its number up. */
-static unsigned char glide[MAX_SPEED + 1][8];
-
-static void fill_glide(void) {
-  for (unsigned int s = 1; s <= MAX_SPEED; s++) {
-    unsigned int frames = STEP_FRAMES[s], part = 0;
-    for (unsigned int f = 0; f < frames; f++) {
-      unsigned int n = 0;
-      for (part += 16; part >= frames; part -= frames) n++; /* a division with no divide */
-      glide[s][f] = (unsigned char)n;
-    }
-  }
-}
-
 /* One game, from the start to the crash */
 static void play_game(void) {
+  unsigned int head_shown = head_dir, tail_shown = tail_dir; /* the ways the sprites' pictures go */
+  tail_part();
+  if (!head_part()) return;
   for (;;) {
-    /* a step at the start of each cell: the tail moves too unless the snake grows */
-    int tail_moves = !grow;
-    if (!step()) return;
+    /* the step starts: the sprites are on the cells, so the cells under them change (the head's to body, the
+       tail's to grass) */
+    unsigned int tail_moves = next_tail_moves, points = next_points, faster = next_faster;
+    put_cell_at(next_from, CELLS[next_kind]);
+    if (tail_moves) put_cell_at(next_tail_cell, CELLS[K_GRASS]);
+    /* and the sprites' pictures turn to the ways they go now */
+    unsigned int hd = head_dir, td = tail_dir;
+    if (hd != head_shown) dress(S_HEAD, T_HEAD_H, head_shown = hd);
+    if (tail_moves && td != tail_shown) dress(S_TAIL, T_TAIL_H, tail_shown = td);
     /* then the frames of the step: each sprite pair glides 16 pixels along one axis (X going across, Y going down),
        and a frame writes only that axis: 4 stores a pair, the right sprite's X 8 more. The positions stay in local
-       variables (the CPU's registers) during the step. Going left or up the pixels are taken off: n ^ -1 - -1 is -n,
-       with no multiply (RV32I has none: it would be a slow call). */
-    const unsigned char *px = glide[speed];
+       variables (the CPU's registers) during the step. */
     unsigned int frames = STEP_FRAMES[speed];
-    unsigned int ha = head_dir & 1u, ta = tail_dir & 1u;
-    unsigned int h0 = TS_SPRITE_ADDR(S_HEAD) + ha, h1 = h0 + 4u, t0 = TS_SPRITE_ADDR(S_TAIL) + ta, t1 = t0 + 4u;
-    int hneg = head_dir >= LEFT ? -1 : 0, tneg = tail_dir >= LEFT ? -1 : 0;
-    int hright = ha ? 0 : 8, tright = ta ? 0 : 8; /* the right sprite: 8 further across, at the same Y */
+    unsigned int ha = hd & 1u, ta = td & 1u;
+    const signed char *hp = glide[speed][hd >> 1], *tp = glide[speed][td >> 1];
+    unsigned int h0 = TS_SPRITE_ADDR(S_HEAD) + ha, t0 = TS_SPRITE_ADDR(S_TAIL) + ta;
+    int hright = 8 - (int)(ha << 3), tright = 8 - (int)(ta << 3); /* the right sprite: 8 further across, same Y */
     int hv = head_xy[ha], tv = tail_xy[ta];
+    int crashed = 0;
     for (unsigned int f = 0; f < frames; f++) {
       next_frame();
+      hv += hp[f];
+      TS_VADDR = h0;
+      TS_VDATA = (unsigned int)hv;
+      TS_VADDR = h0 + 4u;
+      TS_VDATA = (unsigned int)(hv + hright);
+      if (tail_moves) {
+        tv += tp[f];
+        TS_VADDR = t0;
+        TS_VDATA = (unsigned int)tv;
+        TS_VADDR = t0 + 4u;
+        TS_VDATA = (unsigned int)(tv + tright);
+      }
       if (pressed) {
         if (pressed & BTN_B) pause_game();
         if (pressed & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN)) queue_turn();
       }
-      int n = px[f];
-      hv += (n ^ hneg) - hneg;
-      TS_VADDR = h0;
-      TS_VDATA = (unsigned int)hv;
-      TS_VADDR = h1;
-      TS_VDATA = (unsigned int)(hv + hright);
-      if (tail_moves) {
-        tv += (n ^ tneg) - tneg;
-        TS_VADDR = t0;
-        TS_VDATA = (unsigned int)tv;
-        TS_VADDR = t1;
-        TS_VDATA = (unsigned int)(tv + tright);
+      if (f == 0) {
+        if (points) eat_apple(points, faster);
+        tail_part();
+      } else if (f == frames - 2) {
+        crashed = !head_part();
       }
     }
     head_xy[ha] = hv;
     tail_xy[ta] = tv;
+    if (crashed) return;
   }
 }
 
@@ -701,9 +743,9 @@ static void title(void) {
   put_cell(CELL(9, 5), body_kind(RIGHT, DOWN));
   put_cell(CELL(9, 6), K_BODY_V);
   put_cell(CELL(9, 8), K_APPLE);
-  dress(S_TAIL, TAIL_AT, T_TAIL_H, RIGHT);
+  dress(S_TAIL, T_TAIL_H, RIGHT);
   place(S_TAIL, TAIL_AT);
-  dress(S_HEAD, HEAD_AT, T_HEAD_H, DOWN);
+  dress(S_HEAD, T_HEAD_H, DOWN);
   place(S_HEAD, HEAD_AT);
   do next_frame();
   while (!(pressed & BTN_A));
@@ -722,6 +764,7 @@ int main(void) {
     joystick_keys[v] = (unsigned char)k;
   }
   fill_glide();
+  for (unsigned int k = 0; k < 16; k++) KIND[k] = (unsigned char)body_kind(k >> 2, k & 3u);
   stop_tone();
   setup_chip();
   draw_screen();

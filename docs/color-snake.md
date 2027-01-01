@@ -116,26 +116,43 @@ show through their see-through edges.
 
 ### 5. A step
 
-`step` takes the next queued turn, if any. It frees the tail's cell first, so the head may take the cell the tail
-leaves, and then looks the new cell up in `taken`. A 1 there is the crash. Otherwise it writes the two cells,
-turns the sprites with `dress` (the tiles and their flips) where the way changed, and on an apple adds 2 to `grow`,
-counts the points, and puts the next apple on a random free cell.
+A step is worked out in parts, each in a different frame of the step before it, so that no frame has much more
+work than its 105 cycles hold. At speed 6 a step has only 3 frames, and a frame's own work (the wait, the buttons,
+the sound and the sprites) already takes about 60 cycles of each.
+
+* `tail_part`, in the first frame: the tail frees its cell, so the head may take the cell the tail leaves, and
+  takes the way to its next cell from `dirs` (the way the head went into each cell of the snake). No button changes
+  this part. While the snake grows, it only counts `grow` down.
+* `head_part`, in the frame before the last: it takes the next queued turn, if any, and looks the new cell up in
+  `taken`. A 1 there is the crash, and the game ends once the last frame has brought the sprites onto their cells.
+  Otherwise it moves the head on in `body`, `dirs` and `taken`, looks the body cell up in `KIND` (`body_kind` worked
+  out for every way in and way out), and on an apple adds 2 to `grow` and raises the speed every 5 apples.
+* When the step starts (after the last frame, whose glide brings the sprites onto the cells) it writes the two cells
+  and turns the sprites with `dress` (the tiles and their flips) where the way changed. In its first frame it counts
+  an apple's points and puts the next apple on a random free cell.
+
+In the first version of the sample all of this ran in one go when the step started, about 140 cycles. That frame
+then ended a whole frame late and the next frames came one after the other to catch up, so at speeds 5 and 6 the
+snake stopped and jumped at every cell; at speed 6 the game could not even keep up (3 frames of about 60 cycles
+plus 140 cycles is more than the 315 cycles of a cell).
 
 ### 6. A frame
 
 `next_frame` waits for the frame's time on the cycle counter (105 cycles), reads the buttons (`keys` held, `pressed`
 new this frame), moves the sound on and every 10 frames changes the apple's shine colour, one store to the palette.
+Each frame writes the sprites right after that, before its other work, so the sprites move at the same point of
+every frame.
 
 A step of `STEP_FRAMES[speed]` frames then spreads the 16 pixels over its frames. A frame adds 16 to `part` and
 takes the frames off it as often as it can: the number of times is that frame's pixels. After the last frame `part`
 is 0 again and the sprites are exactly on the cell. This is a division with no divide, and the pixel counts follow
-each other as evenly as they can (8 frames: 2 pixels each; 3 frames: 5, 5, 6).
+each other as evenly as they can (8 frames: 2 pixels each; 3 frames: 5, 5, 6). `main` works the counts out once for
+every speed into `glide`, once adding and once taking off, so a frame only looks its number up.
 
 A sprite moves along one axis, so a frame writes only that word, X or Y: two stores a sprite (VADDR, then the word),
 four a pair. The right sprite's X is the left one's plus 8; going down both take the same Y.
-Going left or up the pixels are subtracted, as `(n ^ neg) - neg`, where `neg` is -1 for left and up and 0 else.
-Writing it as `dx * n` instead would call the library's slow multiplication on every frame: RV32I has no multiply
-instruction. In the first version of the sample those four multiplications a frame made each frame about 130 cycles
+Going left or up the pixels are taken off: the step picks the table that holds them negative. Writing it as
+`dx * n` instead would call the library's slow multiplication on every frame: RV32I has no multiply instruction. In the first version of the sample those four multiplications a frame made each frame about 130 cycles
 long, and the snake ran at 32 frames a second instead of 40.
 
 ### 7. Numbers without division

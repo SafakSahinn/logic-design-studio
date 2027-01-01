@@ -113,26 +113,43 @@ gösterir; aradaki her hücre olduğu gibi kalır. Yılan büyürken kuyruk spri
 
 ### 5. Bir adım
 
-`step`, sırada bekleyen bir dönüş varsa onu alır. Önce kuyruğun hücresini boşaltır, böylece baş kuyruğun terk
-ettiği hücreye girebilir; sonra yeni hücreye `taken` içinde bakar. Orada 1 varsa çarpışmadır. Yoksa iki hücreyi
-yazar, yön değiştiyse sprite'ları `dress` ile çevirir (karolar ve çevirme bitleri); elmada `grow`'a 2 ekler,
-puanı sayar ve bir sonraki elmayı rastgele boş bir hücreye koyar.
+Bir adım parçalar hâlinde, her parça bir önceki adımın başka bir karesinde hesaplanır; böylece hiçbir karenin işi
+105 çevrimini fazla aşmaz. 6. hızda bir adımın yalnız 3 karesi vardır ve bir karenin kendi işi (bekleme, düğmeler,
+ses ve sprite'lar) her birinin zaten yaklaşık 60 çevrimini alır.
+
+* `tail_part`, ilk karede: kuyruk hücresini boşaltır, böylece baş kuyruğun terk ettiği hücreye girebilir; bir
+  sonraki hücresine giden yönü `dirs`'ten alır (başın yılanın her hücresine girdiği yön). Bu parçayı hiçbir düğme
+  değiştirmez. Yılan uzarken yalnız `grow`'u bir azaltır.
+* `head_part`, sondan bir önceki karede: sırada bekleyen bir dönüş varsa onu alır ve yeni hücreye `taken` içinde
+  bakar. Orada 1 varsa çarpışmadır; oyun, son kare sprite'ları hücrelerine getirdikten sonra biter. Yoksa başı
+  `body`, `dirs` ve `taken` içinde ilerletir, gövde hücresine `KIND`'da bakar (her giriş ve çıkış yönü için
+  hesaplanmış `body_kind`); elmada `grow`'a 2 ekler ve her 5 elmada hızı artırır.
+* Adım başlarken (sprite'ları hücrelerin üstüne getiren son kareden sonra) iki hücreyi yazar ve yön değiştiyse
+  sprite'ları `dress` ile çevirir (karolar ve çevirme bitleri). İlk karesinde elmanın puanını sayar ve bir sonraki
+  elmayı rastgele boş bir hücreye koyar.
+
+Örneğin ilk sürümünde bunların hepsi adım başlarken bir seferde, yaklaşık 140 çevrimde yapılıyordu. O kare bir tam
+kare geç bitiyor, sonraki kareler de açığı kapatmak için art arda geliyordu; bu yüzden 5. ve 6. hızda yılan her
+hücrede durup sıçrıyordu. 6. hızda oyun hıza yetişemiyordu bile (yaklaşık 60 çevrimlik 3 kare artı 140 çevrim, bir
+hücrenin 315 çevriminden fazladır).
 
 ### 6. Bir kare
 
 `next_frame` karenin zamanını çevrim sayacında bekler (105 çevrim), düğmeleri okur (`keys` basılı tutulanlar,
 `pressed` bu karede yeni basılanlar), sesi ilerletir ve her 10 karede elmanın parlaklık rengini değiştirir; palete tek
-bir yazma.
+bir yazma. Her kare sprite'ları bundan hemen sonra, öteki işlerinden önce yazar; böylece sprite'lar her karenin aynı
+anında hareket eder.
 
 `STEP_FRAMES[speed]` karelik bir adım, 16 pikseli kendi karelerine dağıtır. Bir kare `part`'a 16 ekler ve kare
 sayısını ondan çıkarabildiği kadar çıkarır; kaç kez çıkardığı o karenin piksel sayısıdır. Son kareden sonra `part`
 yeniden 0'dır ve sprite'lar tam olarak hücrenin üstündedir. Bu, bölme komutu olmadan bir bölmedir ve piksel sayıları
-olabildiğince düzgün sıralanır (8 kare: ikişer piksel; 3 kare: 5, 5, 6).
+olabildiğince düzgün sıralanır (8 kare: ikişer piksel; 3 kare: 5, 5, 6). `main` bu sayıları her hız için bir kez,
+bir eklenecek bir çıkarılacak biçimde `glide`'a hesaplar; bir kare yalnız kendi sayısına bakar.
 
 Bir sprite tek eksende hareket eder, bu yüzden bir kare yalnız o kelimeyi, X'i ya da Y'yi yazar: sprite başına iki
 yazma (VADDR, sonra kelime), çift başına dört. Sağ sprite'ın X'i soldakinin 8 fazlasıdır; aşağı giderken ikisi aynı
-Y'yi alır. Sola ya da yukarı giderken pikseller çıkarılır: `(n ^ neg) - neg`; burada `neg` sol ve
-yukarı için -1, diğerleri için 0'dır. Bunu `dx * n` diye yazmak her karede kütüphanenin yavaş çarpmasını çağırırdı:
+Y'yi alır. Sola ya da yukarı giderken pikseller çıkarılır: adım, onları eksi
+tutan tabloyu seçer. Bunu `dx * n` diye yazmak her karede kütüphanenin yavaş çarpmasını çağırırdı:
 RV32I'nin çarpma komutu yoktur. Örneğin ilk sürümünde karedeki bu dört çarpma her kareyi yaklaşık 130 çevrim
 uzatıyor, yılan 40 yerine saniyede 32 karede çalışıyordu.
 
