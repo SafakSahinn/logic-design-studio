@@ -73,6 +73,8 @@ interface Voice {
   release: number;
   /** The oscillator, for the pitch bend (null: a drum) */
   pitch: OscillatorNode | null;
+  /** A drum: when it has stopped by itself */
+  ends?: number;
 }
 
 /** Holds a parameter at its value at `at` and drops what was scheduled after (Firefox has no cancelAndHoldAtTime: there
@@ -140,6 +142,11 @@ export class MidiSynth {
   /** 0 .. 127 (MUSIC_VOLUME) */
   setVolume(v: number): void {
     this.master.gain.setTargetAtTime((v / 127) ** 2, this.ctx.currentTime, 0.02);
+  }
+
+  /** A song played once has come to its end */
+  get finished(): boolean {
+    return !!this.song && !this.playing && !this.loop && this.pos >= this.song.duration;
   }
 
   get isPlaying(): boolean {
@@ -234,7 +241,8 @@ export class MidiSynth {
         if (at !== null) this.noteOn(e.ch, e.key, e.vel, at);
         return;
       case 'off':
-        if (at !== null) for (const v of this.voices) if (v.ch === e.ch && v.key === e.key) this.release(v, at);
+        // (a drum plays its whole length: songs send the note off right after the note on)
+        if (at !== null && e.ch !== DRUM_CHANNEL) for (const v of this.voices) if (v.ch === e.ch && v.key === e.key) this.release(v, at);
     }
   }
 
@@ -242,7 +250,7 @@ export class MidiSynth {
     const c = this.channels[ch];
     // (a voice still sounding on the same key ends first; past MAX_VOICES the oldest goes)
     for (const v of this.voices) if (v.ch === ch && v.key === key) this.release(v, at);
-    this.voices = this.voices.filter((v) => v.release >= 0);
+    this.voices = this.voices.filter((v) => v.release >= 0 && !(v.ends !== undefined && v.ends <= at));
     while (this.voices.length >= MAX_VOICES) this.end(this.voices.shift()!, at, 0.01);
     const level = VOICE_GAIN * (vel / 127) * (c.volume / 127) * (c.expression / 127);
     if (level <= 0) return;
@@ -281,7 +289,7 @@ export class MidiSynth {
       osc.connect(gain);
       osc.start(at);
       osc.stop(at + 0.3);
-      return { ch: DRUM_CHANNEL, key, osc, gain, release: 0.05, pitch: null };
+      return { ch: DRUM_CHANNEL, key, osc, gain, release: 0.05, pitch: null, ends: at + 0.3 };
     }
     const src = this.ctx.createBufferSource();
     src.buffer = noiseOf(this.ctx);
@@ -297,7 +305,7 @@ export class MidiSynth {
     src.connect(filter).connect(gain);
     src.start(at);
     src.stop(at + length + 0.05);
-    return { ch: DRUM_CHANNEL, key, osc: src, gain, release: 0.05, pitch: null };
+    return { ch: DRUM_CHANNEL, key, osc: src, gain, release: 0.05, pitch: null, ends: at + length + 0.05 };
   }
 
   /** The note's release from its held level */

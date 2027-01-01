@@ -112,7 +112,9 @@ no sound font or third-party bank is bundled.
   song plays, bit 8 paused) and `MUSIC_VOLUME` (0 .. 127, clamped). The play write copies the file out of RAM then, with
   the machine's `memory()` view (no bus traffic); a file outside RAM or too long plays nothing (the read gives 0). The
   song is `audio.music` {seq, bytes, loop, paused, volume}: `seq` is bumped on every play, stop and reset, so the host
-  starts over when it changes. A hidden `MUSIC_CTRL` write does nothing; reset stops the song.
+  starts over when it changes. When the host has played a play-once song to its end it calls `endMusic(seq)`, and
+  `MUSIC_CTRL` reads 0 from then on (in a headless run, with no host playing, such a song reads 1 until stopped). A
+  hidden `MUSIC_CTRL` write does nothing; reset stops the song.
 - **Port.** The music module sits in `i_ldssound.c` next to the effects (not its own `i_ldsmusic.c`: they share the
   device's address and the sound device list). `RegisterSong` turns a MUS lump into a MIDI file with doomgeneric's
   `mus2mid` (added to `build.mjs`'s list) and keeps the memory file; a lump that is a MIDI file already is handed over as
@@ -123,7 +125,7 @@ no sound font or third-party bank is bundled.
   refused). `midiSynth.ts` plays it on the sound output's AudioContext: a voice shape per General MIDI family of eight
   programs (pianos and guitars a plucked decay, organs and reeds a held square, strings and pads a slow attack, basses
   a triangle an octave down), channel 10 a kit of noise bursts through filters (snares, hats, cymbals, toms) and a
-  falling sine for the kicks; controllers 7, 10, 11, 120 / 123, pitch bend ±2 semitones; at most 40 voices (the oldest
+  falling sine for the kicks, each played its whole length whatever the note off; controllers 7, 10, 11, 120 / 123, pitch bend ±2 semitones; at most 40 voices (the oldest
   goes). It schedules 150 ms ahead on every 10 ms sound tick. `MachineMusic` (`sound.ts`) follows the device: a new
   `seq` reads the song again, the volume follows, and while the sound is off, muted or blocked, or the song paused, the
   synthesizer stops and later goes on where it was. It is made with the machine's first song, so a machine that plays

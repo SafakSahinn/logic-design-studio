@@ -203,6 +203,8 @@ export class MachineMusic {
     else {
       this.synth.play();
       this.synth.pump();
+      // a song played once is over: MUSIC_CTRL reads 0 from now on
+      if (this.synth.finished) m.audio!.endMusic(this.seq);
     }
   }
 

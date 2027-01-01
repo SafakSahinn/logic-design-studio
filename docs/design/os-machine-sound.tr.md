@@ -115,8 +115,10 @@ Sentezleyici bizim kodumuz: hiçbir ses fontu ya da üçüncü taraf çalgı ban
   çalarken 0 / 1 / 2, bit 8 duraklatılmış) ve `MUSIC_VOLUME` (0 .. 127, sınırlanıyor). Çalma yazması dosyayı o anda,
   makinenin `memory()` görünümüyle RAM'den kopyalıyor (veriyolu trafiği yok); RAM dışındaki ya da fazla uzun bir dosya
   hiçbir şey çalmıyor (okuma 0 veriyor). Şarkı `audio.music` {seq, bytes, loop, paused, volume}: `seq` her çalma,
-  durdurma ve sıfırlamada artıyor, böylece ana makine değiştiğinde baştan başlıyor. Gizli bir `MUSIC_CTRL` yazması bir
-  şey yapmıyor; sıfırlama şarkıyı durduruyor.
+  durdurma ve sıfırlamada artıyor, böylece ana makine değiştiğinde baştan başlıyor. Ana makine bir kez çalınan bir
+  şarkıyı sonuna kadar çaldığında `endMusic(seq)`'i çağırıyor ve `MUSIC_CTRL` o andan sonra 0 okunuyor (başsız bir
+  çalıştırmada, çalan bir ana makine olmadığından böyle bir şarkı durdurulana dek 1 okunuyor). Gizli bir `MUSIC_CTRL`
+  yazması bir şey yapmıyor; sıfırlama şarkıyı durduruyor.
 - **Port.** Müzik modülü efektlerin yanında, `i_ldssound.c`'de (ayrı bir `i_ldsmusic.c` değil: aygıtın adresini ve ses
   aygıtı listesini paylaşıyorlar). `RegisterSong` bir MUS lump'ını doomgeneric'in `mus2mid`'iyle MIDI dosyasına
   çeviriyor (`build.mjs` listesine eklendi) ve bellek dosyasını tutuyor; zaten MIDI olan bir lump olduğu gibi teslim
@@ -129,7 +131,7 @@ Sentezleyici bizim kodumuz: hiçbir ses fontu ya da üçüncü taraf çalgı ban
   General MIDI'nin sekizli program ailelerinin her biri için bir ses biçimi (piyanolar ve gitarlar çekilmiş tel gibi
   sönen, orglar ve kamışlılar tutulan bir kare, yaylılar ve pad'ler yavaş başlayan, baslar bir oktav aşağıda üçgen),
   kanal 10 süzgeçten geçen gürültü patlamalarından bir davul takımı (trampetler, hi-hat'ler, ziller, tomlar) ve kick'ler
-  için düşen bir sinüs; denetleyiciler 7, 10, 11, 120 / 123, ±2 yarım ton perde bükme; en çok 40 ses (en eskisi
+  için düşen bir sinüs, her biri nota kapamadan bağımsız olarak tam uzunluğunda; denetleyiciler 7, 10, 11, 120 / 123, ±2 yarım ton perde bükme; en çok 40 ses (en eskisi
   gidiyor). Her 10 ms'lik ses tikinde 150 ms ilerisini zamanlıyor. `MachineMusic` (`sound.ts`) aygıtı izliyor: yeni bir
   `seq` şarkıyı yeniden okuyor, ses düzeyi izleniyor; ses kapalı, susturulmuş ya da engelliyken, ya da şarkı
   duraklatılmışken sentezleyici duruyor ve sonra kaldığı yerden sürüyor. Makinenin ilk şarkısıyla kuruluyor, yani hiç

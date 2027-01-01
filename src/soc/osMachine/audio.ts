@@ -17,7 +17,8 @@
 //   0x24 MUSIC_LEN     read / write: its length in bytes (at most OS_AUDIO_MUSIC_MAX)
 //   0x28 MUSIC_CTRL    write: 1 play once, 2 play looping (the device copies the file out of RAM now, with hidden
 //                      reads), 0 stop, 3 pause, 4 resume; read: 0 / 1 / 2 as the song plays (0 also when the file was
-//                      not in RAM or too long), bit 8 = paused
+//                      not in RAM or too long, and once the host has played a song to its end: endMusic), bit 8 =
+//                      paused. With no host playing it (a headless run), a song played once reads 1 until stopped.
 //   0x2C MUSIC_VOLUME  read / write: 0 .. 127 (a write outside is clamped), 127 after reset
 // Other offsets read 0 and ignore writes. Word accesses only; a hidden (debugger) read of STATUS or write of
 // MUSIC_CTRL changes nothing.
@@ -113,6 +114,15 @@ export class OsAudio implements SocSlave, OsDevice {
     m.bytes = null;
     m.loop = m.paused = false;
     m.volume = 127;
+  }
+
+  /** The host has played song `seq` (a play-once song) to its end: the song is over */
+  endMusic(seq: number): void {
+    const m = this.music;
+    if (m.seq === seq && m.bytes && !m.loop) {
+      m.bytes = null;
+      m.paused = false;
+    }
   }
 
   /** A MUSIC_CTRL write */
