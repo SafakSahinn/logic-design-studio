@@ -58,6 +58,10 @@ come from the desktop app (`npm run showcase:shots`, light theme).
     <td width="50%" valign="top"><img src="docs/img/en/showcase-color-snake.gif" alt="Color Snake, a snake game of square blocks, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Snake.</b> The tile and sprite chip composes the picture: the body is map tiles, the head and the tail are sprites that glide a few pixels a frame. 40 frames a second at 4.2 kHz, a script steers.</sub></td>
   </tr>
   <tr>
+    <td valign="top"><img src="docs/img/en/showcase-color-bricks.gif" alt="Color Bricks, a brick-breaking game, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Bricks.</b> Bricks are map tiles, the ball and the 4-part paddle sprites; pink bricks take two hits, gold ones play a fanfare. About 31 frames a second at 4.2 kHz, a script steers.</sub></td>
+    <td valign="top"><img src="docs/img/en/showcase-ball.gif" alt="The All Chips sample: a ball sprite bouncing over a checked floor on the tile and sprite chip"><br><sub><b>Bouncing ball.</b> The <i>All Chips</i> sample: one C program drives all three bus chips; the ball sprite bounces on the tile screen while VGA text and the UART run too.</sub></td>
+  </tr>
+  <tr>
     <td valign="top"><img src="docs/img/en/showcase-gate-cube.gif" alt="A cube spun by the gate-level 3D transform chip and filled by the gate-level 2D GPU"><br><sub><b>A cube from two gate chips.</b> <code>XFORM3D</code> (717 gates) rotates and projects the corners, <code>GPU2D</code> (2,627 gates) fills the faces, one pixel a clock cycle.</sub></td>
     <td valign="top"><img src="docs/img/en/showcase-shapes3d.gif" alt="The 3D graphics chip turning a triangle, a square, a pyramid and a cube, driven by a ROM"><br><sub><b>3D chip, no processor.</b> A counter steps a ROM of 64 frames × 32 commands; the 3D graphics chip turns a triangle, a square, a pyramid and a cube.</sub></td>
   </tr>
@@ -68,10 +72,6 @@ come from the desktop app (`npm run showcase:shots`, light theme).
   <tr>
     <td valign="top"><img src="docs/img/en/showcase-mandelbrot.gif" alt="RV32IM processor on a SoC bus with memory and a VGA screen drawing the Mandelbrot set it computes"><br><sub><b>RV32IM SoC: Mandelbrot.</b> An assembly program computes the set in fixed point (Q4.12) into the 320 × 240 VGA frame buffer; 2 to 3 minutes at 100 kHz, shown at 20× speed.</sub></td>
     <td valign="top"><img src="docs/img/en/showcase-gpu2d.gif" alt="The 2D GPU sample: lines, an invader sprite and triangles drawn by the gate-level GPU"><br><sub><b>The 2D GPU.</b> Bresenham lines, 8 × 8 sprites and triangles, each sent by one store from the CPU; the CPU, the GPU and the screen logic are all gates and D flip-flops.</sub></td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="docs/img/en/showcase-color-bricks.gif" alt="Color Bricks, a brick-breaking game, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Bricks.</b> Bricks are map tiles, the ball and the 4-part paddle sprites; pink bricks take two hits, gold ones play a fanfare. About 31 frames a second at 4.2 kHz, a script steers.</sub></td>
-    <td valign="top"><img src="docs/img/en/showcase-ball.gif" alt="The All Chips sample: a ball sprite bouncing over a checked floor on the tile and sprite chip"><br><sub><b>Bouncing ball.</b> The <i>All Chips</i> sample: one C program drives all three bus chips; the ball sprite bounces on the tile screen while VGA text and the UART run too.</sub></td>
   </tr>
 </table>
 
