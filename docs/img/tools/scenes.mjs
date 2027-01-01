@@ -678,8 +678,8 @@ export const SCENES = [
   {
     // the Doom machine's window: the Data file row (the WAD in the RAM; another IWAD can be loaded there) and the
     // Display panel, light theme. The preset starts Doom by itself: once it runs, Reset stops the machine at its entry,
-    // and the GIF shows Start pressed (the WAD put into the RAM again, Doom starting up) and the title screen and the
-    // first demo on the display
+    // and the GIF shows Start pressed (the WAD put into the RAM again), a second of the title screen and the first
+    // demo on the display (the boot's black display and most of the still title screen are cut)
     name: 'showcase-doom-window',
     needs: ['build/doom-dist/doom.elf', 'build/doom-dist/freedoom1.wad'],
     async run(h) {
@@ -707,20 +707,47 @@ export const SCENES = [
       const sx = start.x + start.w / 2, sy = start.y + start.h / 2;
       await h.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + r.w / 2, y: r.y + r.h + 5 });
       const clip = { x: Math.max(0, Math.round(r.x - 10)), y: Math.max(0, Math.round(r.y - 10)), width: Math.round(r.w + 20), height: Math.round(r.h + 20) };
+      // a 16 x 10 grey thumbnail of the display, to time the parts of the clip from what it shows
+      const thumb = async (hh) => hh.ev(`(()=>{const c=${DC};if(!c)return null;const t=document.createElement('canvas');t.width=16;t.height=10;const x=t.getContext('2d');x.drawImage(c,0,0,16,10);const d=x.getImageData(0,0,16,10).data;const g=[];for(let i=0;i<d.length;i+=4)g.push((d[i]+d[i+1]+d[i+2])/3);return g})()`);
+      const mean = (g) => g.reduce((a, v) => a + v, 0) / g.length;
+      const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
+      // the clip skips Doom's boot (a black display) and most of the still title screen: the press, a second of the
+      // title screen, then the first demo
+      const marks = {};
       await h.record('showcase-doom-window', clip, {
-        seconds: 12,
+        seconds: 30,
         fps: 10,
         colors: 128,
         during: async (hh) => {
-          await hh.sleep(1200);
+          const t0 = Date.now();
+          const now = () => (Date.now() - t0) / 1000;
+          await hh.sleep(800);
           // the pointer onto Start (its hover colour), then a press
           await hh.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy });
           await hh.sleep(500);
+          marks.press = now();
           await hh.press(sx, sy, 150);
           await hh.sleep(300);
           await hh.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + r.w / 2, y: r.y + r.h + 5 });
+          let title = null;
+          while (now() < 28 && marks.demo === undefined) {
+            const g = await thumb(hh);
+            if (g && marks.title === undefined && mean(g) > 12) {
+              marks.title = now();
+              await hh.sleep(500);
+              title = await thumb(hh);
+            } else if (g && title && diff(g, title) > 6) marks.demo = now();
+            await hh.sleep(100);
+          }
+          if (marks.title === undefined || marks.demo === undefined) throw new Error(`doom window: no title or demo (${JSON.stringify(marks)})`);
         },
+        keep: () => [
+          [marks.press - 0.5, marks.press + 0.5],
+          [marks.title + 0.2, marks.title + 1.2],
+          [marks.demo - 0.3, Math.min(30, marks.demo + 7)],
+        ],
       });
+      console.log(`  doom window marks ${JSON.stringify(marks)}`);
     },
   },
   {

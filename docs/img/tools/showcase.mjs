@@ -390,9 +390,11 @@ function helpers(session, lang) {
      * Records `seconds` of the window cut to `clip` and saves docs/img/<name>.gif: frames by Page.startScreencast
      * (JPEG at device scale), timed by their own time stamps, then ffmpeg at `fps` with one palette for the clip.
      * `during(h)` runs alongside (button presses and the like); `width` is the GIF's width in pixels; `speed` > 1
-     * plays the recording that many times faster.
+     * plays the recording that many times faster. `keep`: only these parts of the recording go into the GIF, a list of
+     * [from, to] in seconds from its start (or a function giving that list, called once `during` is done, so `during`
+     * can time the parts from what it saw); the parts follow each other without a gap.
      */
-    async record(name, clip, { seconds = 6, fps = 12, width, during, colors = 128, speed = 1 } = {}) {
+    async record(name, clip, { seconds = 6, fps = 12, width, during, colors = 128, speed = 1, keep } = {}) {
       const dir = mkdtempSync(join(tmpdir(), `lds-showcase-${name}-`));
       const frames = [];
       const off = session.c.on?.((m) => {
@@ -414,10 +416,18 @@ function helpers(session, lang) {
       if (frames.length < 4) throw new Error(`record ${name}: only ${frames.length} frames`);
       // the frames on a steady grid of 1 / fps: each grid step takes the last frame painted before it
       const start = frames[0].t;
-      const steps = Math.floor((seconds * fps) / speed);
+      const parts = (typeof keep === 'function' ? keep() : keep) ?? [[0, seconds]];
+      // the grid's times (seconds from the start), part after part
+      const times = [];
+      for (const [from, to] of parts) {
+        for (let k = 0; from + (k * speed) / fps < Math.min(to, seconds); k++) times.push(from + (k * speed) / fps);
+      }
+      const steps = times.length;
+      if (steps < 4) throw new Error(`record ${name}: only ${steps} GIF frames in ${JSON.stringify(parts)}`);
       let j = 0;
       for (let i = 0; i < steps; i++) {
-        const at = start + (i * speed) / fps;
+        const at = start + times[i];
+        if (i > 0 && times[i] < times[i - 1]) j = 0;
         while (j + 1 < frames.length && frames[j + 1].t <= at) j++;
         writeFileSync(join(dir, `f${String(i).padStart(4, '0')}.jpg`), Buffer.from(frames[j].data, 'base64'));
       }
