@@ -391,7 +391,7 @@ export function OwnIsaDialog(props: OwnIsaDialogProps): ReactNode {
           </span>
           <select
             {...hook('samples')}
-            className={`mb-1 rounded-lg border px-1 py-1 text-xs font-semibold cursor-pointer ${c.btn}`}
+            className={`mb-1 min-w-0 max-w-full truncate rounded-lg border px-1 py-1 text-xs font-semibold cursor-pointer ${c.btn}`}
             value={shownSample}
             title={t('samples.title')}
             aria-label={t('samples.title')}
