@@ -15,6 +15,7 @@ Her ana sürümün getirdikleri, sırada ne olduğu ve tasarım notlarının ner
 | 6.2 | Ders modu | tamamlandı (6.2.0): üç seride 21 ders, öğretmen ders dosyaları ve ilerleme dosyaları | [lesson-mode.tr.md](lesson-mode.tr.md), `src/lessons`, `npm run test:lessons` |
 | 6.3 | İS makinesinde Doom | tamamlandı (6.3.0): profil V'de ekran ve klavye, veri dosyası, Doom örneği, Port nedir? dersleri | [os-display-keyboard.tr.md](os-display-keyboard.tr.md), [os-machine-doom.tr.md](os-machine-doom.tr.md), `npm run test:os-machine` |
 | 6.4 | İS makinesinde ses ve kalıcı kayıtlar | tamamlandı (6.4.0): profil V'de ses çıkışı ve kayıt deposu; Doom'un efektleri, müziği (uygulamanın kendi MIDI sentezleyicisi) ve makineden uzun yaşayan kayıtları; her TTL yongasına bir veri sayfası | [os-machine-sound.tr.md](os-machine-sound.tr.md), `npm run test:os-machine`, `npm run measure:doom -- sound` |
+| 6.4.1 | Daha düzenli galeri ve Doom'un ayarları | tamamlandı (6.4.1): öğrenme sırasına göre on kategorili örnek galerisi; Doom menü ayarlarını kayıt deposunda default.cfg'de saklıyor; kılavuz ses çıkışını, müziği ve kayıt deposunu anlatıyor | [os-machine-doom.tr.md](os-machine-doom.tr.md) §6, `npm run measure:doom -- saves` |
 
 ## 5. sürüm
 

@@ -15,6 +15,7 @@ What each major version brought, what is planned next, and where the design note
 | 6.2 | Lesson mode | done (6.2.0): 21 lessons in three series, teacher lesson files and progress files | [lesson-mode.md](lesson-mode.md), `src/lessons`, `npm run test:lessons` |
 | 6.3 | Doom on the OS machine | done (6.3.0): display and keyboard on profile V, data file, the Doom example, the What is a port? lessons | [os-display-keyboard.md](os-display-keyboard.md), [os-machine-doom.md](os-machine-doom.md), `npm run test:os-machine` |
 | 6.4 | Sound and lasting saves on the OS machine | done (6.4.0): a sound output and a save store on profile V; Doom's effects, music (the app's own MIDI synthesizer) and saves that outlive the machine; a datasheet for every TTL chip | [os-machine-sound.md](os-machine-sound.md), `npm run test:os-machine`, `npm run measure:doom -- sound` |
+| 6.4.1 | A tidier gallery and Doom's settings | done (6.4.1): the example gallery in ten categories in a learning order; Doom keeps its menu settings in default.cfg in the save store; the guide covers the sound output, the music and the save store | [os-machine-doom.md](os-machine-doom.md) §6, `npm run measure:doom -- saves` |
 
 ## Version 5
 
