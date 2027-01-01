@@ -59,14 +59,6 @@ import {
   simulateCircuit,
   simulateCircuitStep,
   CIRCUIT_PRESETS,
-  generateTruthTable,
-  applyTruthTableInputs,
-  generateBooleanExpressions,
-  synthesizeCircuitFromBooleanExpression,
-  getInputSignalNames,
-  isInputVariable,
-  minimizeBooleanExpression,
-  truthTableColumnTerms,
   RAM_TYPES,
   pinKey as plexerPinKey,
   wallClockNow,
@@ -89,6 +81,10 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
+import { generateTruthTable, applyTruthTableInputs, truthTableColumnTerms } from '../logic/truthTable';
+import { generateBooleanExpressions, getInputSignalNames, isInputVariable } from '../logic/expressions';
+import { synthesizeCircuitFromBooleanExpression } from '../logic/synthesis';
+import { minimizeBooleanExpression } from '../logic/minimize';
 import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, toneGeneratorSamples, toneGeneratorSounding, getToneGeneratorConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup, variantsAfterBase } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';

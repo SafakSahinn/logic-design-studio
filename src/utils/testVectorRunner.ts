@@ -3,11 +3,10 @@ import type { SignalValue } from '../types/logic';
 import {
   COMPONENT_CATALOG,
   tickClocks,
-  getInputSignalNames,
-  isInputVariable,
   simulateCircuit,
   type SimulationOptions,
 } from './circuitEngine';
+import { getInputSignalNames, isInputVariable } from '../logic/expressions';
 import { getTopLevelPorts } from './hdlGenerator';
 import { getPart, isClockPart, partNamesAll, type PartId } from '../parts';
 import { te } from './engineText';
