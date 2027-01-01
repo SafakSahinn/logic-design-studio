@@ -17,6 +17,8 @@ The device set of the fast core's profile V (`lds-m-profile.md` §7, QEMU `virt`
 | 16550A UART (`ns16550a`) | `0x1000_0000` | `0x100` | `Uart16550` | PLIC source 10 |
 | GPIO port (`sifive,gpio0`) | `0xF000_2000` | `0x1000` | `SifiveGpio` (`src/soc/sifiveGpio`) | PLIC sources 32..63 (pin n = 32 + n) |
 | IRQ inputs (the OS machine's IRQ0-7) | - | - | `OsMachine.setIrqInputs` | PLIC sources 24..31 |
+| Display (the OS machine's own, no DT node) | `0x3000_0000` | `0x2_0000` | `OsDisplay` (`src/soc/osMachine/display.ts`) | - |
+| Keyboard (the OS machine's own, no DT node) | `0x1000_2000` | `0x1000` | `OsKeyboard` (`src/soc/osMachine/keyboard.ts`) | PLIC source 12 |
 | RAM | `0x8000_0000` | config, at most 64 MB | `FlatRam` (optional) | - |
 
 ## Building the set

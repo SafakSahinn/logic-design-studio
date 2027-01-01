@@ -17,6 +17,8 @@ Hızlı çekirdeğin profil V aygıt takımı (`lds-m-profile.tr.md` §7, QEMU `
 | 16550A UART (`ns16550a`) | `0x1000_0000` | `0x100` | `Uart16550` | PLIC kaynağı 10 |
 | GPIO portu (`sifive,gpio0`) | `0xF000_2000` | `0x1000` | `SifiveGpio` | PLIC kaynakları 32..63 (pin n = 32 + n) |
 | Kesme girişleri (OS makinesinin IRQ0-7 pinleri) | - | - | `OsMachine.setIrqInputs` | PLIC kaynakları 24..31 |
+| Ekran (OS makinesinin kendi aygıtı, aygıt ağacında yok) | `0x3000_0000` | `0x2_0000` | `OsDisplay` | - |
+| Klavye (OS makinesinin kendi aygıtı, aygıt ağacında yok) | `0x1000_2000` | `0x1000` | `OsKeyboard` | PLIC kaynağı 12 |
 | RAM | `0x8000_0000` | ayarlanır, en çok 64 MB | `FlatRam` | - |
 
 ## Kısaca

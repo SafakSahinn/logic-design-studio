@@ -6,19 +6,25 @@
 //   uartirq.c    the UART's receive line through the PLIC as a machine external interrupt, typed at while in WFI
 //   Mini RTOS    the sample (src/rv32iProgram/samples/miniRtos.ts) typed at over the UART
 //   speed.c      a CPU-bound mix: its output against Rv32imCore on the reference bus, and the machine's MIPS
-// plus the bus (fast RAM / ROM path, the device table, faults), the runner (slices, pause, step, the gate) and the
-// GDB stub on the machine (breakpoint, CSR read, continue to the end). Prints SKIP for the C parts without clang.
+//   display_v.c  profile V: the display's palette, pixels and PRESENT, then key events through the keyboard's
+//                interrupt (PLIC source 12) taken while in WFI
+// plus the bus (fast RAM / ROM path, the device table, faults), the display and the keyboard at register level
+// (profile V's Doom step 1 devices: ID / palette / pixel widths / PRESENT and the RGBA frame; the FIFO, lost flag,
+// CTRL and hidUsageOf; both routed through the machine), the runner (slices, pause, step, the gate) and the GDB stub on
+// the machine (breakpoint, CSR read, continue to the end). Prints SKIP for the C parts without clang.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
-import { BYTE_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION } from '../../src/soc/bus/transaction';
+import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION } from '../../src/soc/bus/transaction';
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { OsMachine } from '../../src/soc/osMachine/machine';
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
+import { OS_DISPLAY_BASE, OS_DISPLAY_REG, OsDisplay } from '../../src/soc/osMachine/display';
+import { hidUsageOf, OS_KEYBOARD_BASE, OS_KEYBOARD_IRQ, OsKeyboard } from '../../src/soc/osMachine/keyboard';
 import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { osMachineGdbTarget } from '../../src/soc/osMachine/gdbTarget';
 import { GdbStub } from '../../src/gdb/stub';
@@ -135,6 +141,139 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   check('OUT and EXIT', m.out === 0xcafe && m.exitCode === 7);
 }
 
+// ---------------------------------------------------------------- 2. the display and the keyboard, without a program
+
+{
+  type Slave = { handle(t: SocTransaction): void };
+  const txOn = (s: Slave, type: number, address: number, data = 0, access: 1 | 2 | 3 = WORD_ACCESS, hidden = false) => {
+    const t = new SocTransaction(type, address, data, access, 'test');
+    t.hidden = hidden;
+    s.handle(t);
+    return t;
+  };
+  const D = OS_DISPLAY_BASE;
+  const d = new OsDisplay('test:display');
+  const rd = (o: number, access: 1 | 2 | 3 = WORD_ACCESS, hidden = false) => txOn(d, READ_TRANSACTION, D + o, 0, access, hidden);
+  const wr = (o: number, v: number, access: 1 | 2 | 3 = WORD_ACCESS, hidden = false) => txOn(d, WRITE_TRANSACTION, D + o, v, access, hidden);
+  const P = OS_DISPLAY_REG.PIXELS;
+  const PAL = OS_DISPLAY_REG.PALETTE;
+  check('display: ID "LDSF", WIDTH 320, HEIGHT 200, PRESENT 0 after reset', rd(0).readData === 0x4c445346 && rd(4).readData === 320 && rd(8).readData === 200 && rd(0xc).readData === 0 && rd(0).responder === 'test:display', `${rd(0).readData.toString(16)} ${rd(4).readData} ${rd(8).readData}`);
+  wr(PAL + 4 * 3, 0xab123456);
+  wr(PAL + 4 * 255, 0x00fedcba);
+  check('display: palette words read back (the top byte kept)', rd(PAL + 12).readData === 0xab123456 && rd(PAL + 4 * 255).readData === 0xfedcba && d.palette[3] === 0xab123456, `${rd(PAL + 12).readData.toString(16)}`);
+  wr(0x10, 5);
+  wr(PAL + 0x400, 9);
+  check('display: past the palette and unused register offsets read 0, writes ignored', rd(0x10).readData === 0 && rd(PAL + 0x400).readData === 0 && rd(0x3fc).readData === 0 && rd(0xfffc).readData === 0);
+  const regErr = [rd(0, BYTE_ACCESS), rd(4, HALF_WORD_ACCESS), wr(0xc, 1, BYTE_ACCESS), wr(PAL, 1, HALF_WORD_ACCESS), rd(PAL + 1, BYTE_ACCESS)];
+  check('display: a byte / half-word register or palette access is accessTypeNotSupported', regErr.every((t) => t.error === SocBusError.accessTypeNotSupported) && d.presents === 0 && d.palette[0] === 0, regErr.map((t) => t.error).join(' '));
+  wr(P + 0, 0x11, BYTE_ACCESS);
+  wr(P + 2, 0x3322, HALF_WORD_ACCESS);
+  wr(P + 4, 0x77665544, WORD_ACCESS);
+  const bytes = [...d.pixels.slice(0, 8)];
+  check('display: pixel byte / half / word writes land little-endian', bytes.join(',') === [0x11, 0, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77].join(','), bytes.map((b) => b.toString(16)).join(' '));
+  check('display: pixel byte / half / word reads', rd(P + 5, BYTE_ACCESS).readData === 0x55 && rd(P + 6, HALF_WORD_ACCESS).readData === 0x7766 && rd(P + 0, WORD_ACCESS).readData === 0x33220011 && rd(P + 4).readData === 0x77665544, `${rd(P).readData.toString(16)}`);
+  const last = P + 64000 - 4;
+  wr(last, 0xa1b2c3d4);
+  wr(P + 64000, 1);
+  check('display: the last pixel word works, past the pixels reads 0 and ignores writes', rd(last).readData === 0xa1b2c3d4 && d.pixels[63999] === 0xa1 && rd(P + 64000).readData === 0 && rd(0x1fffc).readData === 0);
+  // the picture: pixel i = i & 255 over a palette of distinct colours (index 3 with a top byte that must not show)
+  d.reset();
+  for (let i = 0; i < 256; i++) wr(PAL + 4 * i, ((i << 16) | ((255 - i) << 8) | (i ^ 0x5a) | (i === 3 ? 0xab000000 : 0)) >>> 0);
+  for (let i = 0; i < 64000; i += 4) wr(P + i, ((i & 255) | (((i + 1) & 255) << 8) | (((i + 2) & 255) << 16) | (((i + 3) & 255) << 24)) >>> 0);
+  const rgbaOk = (f: Uint8ClampedArray, pick: (i: number) => number) => {
+    for (let i = 0; i < 64000; i++) {
+      const c = pick(i);
+      if (f[4 * i] !== c || f[4 * i + 1] !== 255 - c || f[4 * i + 2] !== (c ^ 0x5a) || f[4 * i + 3] !== 255) return `pixel ${i}: ${[...f.slice(4 * i, 4 * i + 4)].join(',')} want index ${c}`;
+    }
+    return '';
+  };
+  const live = rgbaOk(d.render(), (i) => i & 255);
+  check('display: before the first PRESENT render() shows the live pixels', live === '' && d.presents === 0 && d.frame.every((b) => b === 0), live);
+  const v0 = d.version;
+  wr(0xc, 1, WORD_ACCESS, true);
+  check('display: a hidden PRESENT write does nothing', d.presents === 0 && d.version === v0 && d.frame[3] === 0);
+  let presented = 0;
+  d.onPresent = () => presented++;
+  wr(0xc, 0);
+  const shown = rgbaOk(d.frame, (i) => i & 255);
+  check('display: PRESENT counts, frame = palette[pixel] as R, G, B, A = 255 (the palette top byte ignored)', shown === '' && rd(0xc).readData === 1 && presented === 1 && d.version > v0, shown);
+  const v1 = d.version;
+  for (let i = 0; i < 64000; i += 4) wr(P + i, 0x07070707);
+  wr(PAL + 4 * 7, 0xffffff);
+  const held = rgbaOk(d.frame, (i) => i & 255) + rgbaOk(d.render(), (i) => i & 255);
+  check('display: pixels / palette written after PRESENT do not change the frame (nor render) until the next', held === '' && d.version === v1, held);
+  wr(0xc, 0);
+  const white = d.frame.every((b) => b === 255);
+  check('display: the next PRESENT shows them (index 7, now white)', white && rd(0xc).readData === 2 && presented === 2, `${[...d.frame.slice(0, 4)].join(',')}`);
+  d.reset();
+  check('display: reset clears the pixels, the palette, the frame and the count', d.presents === 0 && rd(0xc).readData === 0 && d.pixels.every((b) => b === 0) && d.palette.every((c) => c === 0) && d.frame.every((b) => b === 0));
+
+  // the keyboard
+  const K = OS_KEYBOARD_BASE;
+  const k = new OsKeyboard('test:keyboard');
+  const krd = (o: number, hidden = false, access: 1 | 2 | 3 = WORD_ACCESS) => txOn(k, READ_TRANSACTION, K + o, 0, access, hidden);
+  const kwr = (o: number, v: number, access: 1 | 2 | 3 = WORD_ACCESS) => txOn(k, WRITE_TRANSACTION, K + o, v, access);
+  check('keyboard: empty: DATA 0, STATUS 0, CTRL 0, no interrupt', krd(0).readData === 0 && krd(4).readData === 0 && krd(8).readData === 0 && !k.irqLevel() && k.irqSource === 12);
+  k.press(0x04, true);
+  k.press(0x04, false);
+  k.press(0x1e4, true); // only bits 7:0 are the usage
+  check('keyboard: STATUS counts the events; a hidden DATA read does not pop', krd(4).readData === 3 && krd(0, true).readData === (0x80000104 | 0) >>> 0 && k.pending === 3);
+  const popped = [krd(0).readData, krd(0).readData, krd(0).readData, krd(0).readData];
+  check('keyboard: DATA pops in order: valid, down bit, usage; then 0', popped.join(',') === [0x80000104, 0x80000004, 0x800001e4, 0].join(','), popped.map((x) => x.toString(16)).join(' '));
+  let accepted = 0;
+  for (let i = 0; i < 33; i++) if (k.press(0x10 + i, true)) accepted++;
+  const full = krd(4, true).readData;
+  const st1 = krd(4).readData;
+  const st2 = krd(4).readData;
+  check('keyboard: a full FIFO (32) loses the 33rd: STATUS bit 8, cleared by the read (not by a hidden one)', accepted === 32 && full === 0x120 && st1 === 0x120 && st2 === 0x20, `${accepted} ${full.toString(16)} ${st1.toString(16)} ${st2.toString(16)}`);
+  let order = true;
+  for (let i = 0; i < 32; i++) order &&= krd(0).readData === (0x80000100 | (0x10 + i)) >>> 0;
+  check('keyboard: the 32 kept events come out in order (the FIFO wraps)', order && krd(0).readData === 0 && k.press(0x2a, false) && krd(0).readData === 0x8000002a);
+  k.press(0x05, true);
+  const noIrq = k.irqLevel();
+  kwr(8, 3);
+  const ctrl = krd(8).readData;
+  const irqOn = k.irqLevel();
+  krd(0);
+  const irqDrained = k.irqLevel();
+  k.press(0x06, true);
+  const irqAgain = k.irqLevel();
+  kwr(8, 0);
+  check('keyboard: CTRL bit 0 enables the line; it is high while an event waits', !noIrq && ctrl === 1 && irqOn && !irqDrained && irqAgain && !k.irqLevel() && krd(8).readData === 0, `${noIrq} ${ctrl} ${irqOn} ${irqDrained} ${irqAgain}`);
+  const kErr = [krd(0, false, BYTE_ACCESS), krd(4, false, HALF_WORD_ACCESS), kwr(8, 1, BYTE_ACCESS)];
+  check('keyboard: a byte / half-word access is accessTypeNotSupported and pops nothing', kErr.every((t) => t.error === SocBusError.accessTypeNotSupported) && k.pending === 1 && krd(8).readData === 0 && krd(0xc).readData === 0);
+  kwr(8, 1);
+  k.press(0x07, true);
+  k.reset();
+  check('keyboard: reset empties the FIFO, clears lost and CTRL', k.pending === 0 && krd(0).readData === 0 && krd(4).readData === 0 && krd(8).readData === 0 && !k.irqLevel());
+  const usages: [string, number][] = [['KeyA', 0x04], ['KeyZ', 0x1d], ['Digit1', 0x1e], ['Digit9', 0x26], ['Digit0', 0x27], ['Enter', 0x28], ['Escape', 0x29], ['Space', 0x2c], ['ArrowUp', 0x52], ['ArrowRight', 0x4f], ['ControlLeft', 0xe0], ['F1', 0x3a], ['F12', 0x45], ['F13', 0], ['Keya', 0], ['Unknown', 0]];
+  const badUsage = usages.filter(([c, u]) => hidUsageOf(c) !== u).map(([c, u]) => `${c}: ${hidUsageOf(c).toString(16)} want ${u.toString(16)}`);
+  check('keyboard: hidUsageOf (letters, digits, Enter, arrows, modifiers, F-keys, unknown = 0)', badUsage.length === 0, badUsage.join('; '));
+
+  // through the machine: the devices at their profile V addresses, the key events on PLIC source 12
+  const m = new OsMachine({ profile: PROFILE_V, ramBytes: 1 << 20 });
+  const mtx = (type: number, address: number, data = 0) => {
+    const t = new SocTransaction(type, address, data, WORD_ACCESS, 'test');
+    m.transact(t);
+    return t;
+  };
+  const id = mtx(READ_TRANSACTION, 0x30000000);
+  mtx(WRITE_TRANSACTION, 0x30010000, 0x01020304);
+  check('machine V: the display answers at 0x3000_0000 (ID, the pixels at +0x1_0000)', m.display !== null && id.readData === 0x4c445346 && id.error === SocBusError.none && id.responder === 'os:display' && m.display.pixels[0] === 4 && m.display.pixels[3] === 1);
+  mtx(WRITE_TRANSACTION, 0x3000000c, 0);
+  check('machine V: PRESENT through the bus', m.display!.presents === 1 && mtx(READ_TRANSACTION, 0x3000000c).readData === 1);
+  const queued = m.keyEvent(0x52, true);
+  const quiet = m.plic.isPending(OS_KEYBOARD_IRQ);
+  check('machine V: keyEvent reaches the keyboard at 0x1000_2000; CTRL off: no PLIC request', m.keyboard !== null && queued && !quiet && mtx(READ_TRANSACTION, 0x10002004).readData === 1 && mtx(READ_TRANSACTION, 0x10002000).readData === 0x80000152);
+  mtx(WRITE_TRANSACTION, 0x10002008, 1);
+  m.keyEvent(0x52, false);
+  check('machine V: CTRL on, keyEvent raises PLIC source 12 pending', m.plic.isPending(OS_KEYBOARD_IRQ) && m.keyboard!.irqLevel());
+  m.reset();
+  check('machine V: reset clears the display and the keyboard', m.display!.presents === 0 && m.display!.pixels[0] === 0 && m.keyboard!.pending === 0 && !m.keyboard!.irqLevel());
+  const t = new OsMachine({});
+  check('machine T: no display, no keyboard; keyEvent is false', t.display === null && t.keyboard === null && !t.keyEvent(4, true));
+}
+
 // ---------------------------------------------------------------- the C programs
 
 interface CompilerModule {
@@ -226,6 +365,37 @@ async function profileV(): Promise<void> {
     m.type([...toBytes('A')]);
     runUntil(m, () => m.exitCode !== null, 1_000_000);
     check('profile V: the finisher\'s fail gives the exit code', m.exitCode === 65, `exit ${m.exitCode}`);
+  }
+  // display_v.c: a palette and a pattern, PRESENT; then key events through the keyboard's interrupt
+  {
+    const { m, out } = machineV(compileV('display_v.c'));
+    const disp = m.display!;
+    runUntil(m, () => disp.presents > 0 || m.exitCode !== null, 5_000_000);
+    const frameBad = (() => {
+      for (let y = 0; y < 200; y++)
+        for (let x = 0; x < 320; x++) {
+          const c = (3 * x + 7 * y) & 255;
+          const p = 4 * (y * 320 + x);
+          const f = disp.frame;
+          if (f[p] !== c || f[p + 1] !== 255 - c || f[p + 2] !== (c ^ 0x5a) || f[p + 3] !== 255) return `(${x}, ${y}): ${[...f.slice(p, p + 4)].join(',')} want index ${c}`;
+        }
+      return '';
+    })();
+    check('display_v.c: after its PRESENT the frame is palette[(3x + 7y) & 255] (byte, half and word rows)', disp.presents === 1 && frameBad === '', `presents ${disp.presents} ${frameBad} ${JSON.stringify(text(out))} exit ${m.exitCode}`);
+    runUntil(m, () => text(out).endsWith('ready\n') || m.exitCode !== null, 5_000_000);
+    check('display_v.c: a pixel written after PRESENT is in the pixels, not in the frame', text(out) === 'presented\nready\n' && disp.pixels[0] === 7 && disp.frame[0] === 0 && disp.presents === 1, `${JSON.stringify(text(out))} pixel ${disp.pixels[0]} frame ${disp.frame[0]}`);
+    // asleep in WFI: two events, run a while, then four more at once
+    runUntil(m, () => false, 20_000);
+    m.keyEvent(hidUsageOf('KeyA'), true);
+    m.keyEvent(hidUsageOf('KeyA'), false);
+    runUntil(m, () => m.keyboard!.pending === 0, 100_000);
+    const first = m.keyboard!.pending === 0 && m.exitCode === null;
+    m.keyEvent(hidUsageOf('ArrowUp'), true);
+    m.keyEvent(hidUsageOf('Space'), true);
+    m.keyEvent(hidUsageOf('ArrowUp'), false);
+    m.keyEvent(hidUsageOf('Space'), false);
+    runUntil(m, () => m.exitCode !== null, 5_000_000);
+    check('display_v.c: the key events come in through PLIC source 12, in order, with their down bits; exit 0', first && text(out) === 'presented\nready\nd04 u04 d52 d2c u52 u2c\n' && m.exitCode === 0, `first ${first} ${JSON.stringify(text(out))} exit ${m.exitCode}`);
   }
 }
 
