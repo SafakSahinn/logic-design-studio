@@ -1,12 +1,13 @@
 // Click check of Settings > Preferences… in the production desktop build (needs `npm run build`), on a fresh profile
 // of its own and its own debugging port: opens the menu and the window in light / English, switches the toolbox icon
-// style both ways (the toolbox follows at once), the canvas pattern, then theme and language from the window itself,
+// style both ways (the toolbox follows at once), the top bar's tools (K-Map off by default, in the Tools menu with every
+// other ribbon tool, back on the ribbon when ticked in the window, Restore default), the canvas pattern, then theme and language from the window itself,
 // closes it with Esc, reopens it in dark / Turkish, hides, collapses and shows the palette, folds and unfolds it with
 // Ctrl+B, the strip's arrow and a strip icon, checks the toolbar has no language switch, and reloads to see the icon
 // style and the folded library kept. Prints what it saw as JSON; screenshots go to OUT_DIR (default: %TEMP%/lds-preferences-gui).
 //   node tests/preferences/gui.mjs [--port=9417]
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,7 +32,10 @@ const TOOLBOX_ICON = `'[data-toolbox-icon]:not([data-preferences="dialog"] *)'`;
 let failed = false;
 const expect = (name, ok) => {
   out[`ok_${name}`] = ok;
-  if (!ok) failed = true;
+  if (!ok) {
+    failed = true;
+    console.error(`FAIL ${name}`);
+  }
 };
 try {
   for (let i = 0; i < 60; i++) {
@@ -67,6 +71,41 @@ try {
     await sleep(300);
   };
 
+  /** A screenshot of one part of the page: the box of the first element the selector finds */
+  const clipShot = async (name, sel) => {
+    const box = JSON.parse(await ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return JSON.stringify({x:r.x,y:r.y,width:r.width,height:r.height})})()`));
+    const r = await send('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } });
+    mkdirSync(process.env.OUT_DIR, { recursive: true });
+    writeFileSync(join(process.env.OUT_DIR, name), Buffer.from(r.result.data, 'base64'));
+  };
+  const ribbonTools = () => ev(`[...document.querySelectorAll('[data-ribbon-tool]')].map(b=>b.dataset.ribbonTool).join(',')`);
+  const toolsMenu = `[...document.querySelectorAll('button')].find(e=>/^(Araçlar|Tools)$/.test(e.textContent.trim()))`;
+
+  // The top bar's tools: every one but K-Map on the ribbon by default, all of them in the Tools menu
+  out.ribbonDefault = await ribbonTools();
+  expect('ribbonDefaultNoKmap', out.ribbonDefault === 'truthTable,synth,scope,fsm,testbench,hex,hdl,stats,pack,datasheets');
+  await clipShot('ribbon-default.png', '[data-ribbon-tools]');
+  await ev(`${toolsMenu}?.click()`);
+  await sleep(200);
+  const menuHooks = ['kmap', 'fsm', 'testbench', 'hex-editor', 'datasheets'];
+  out.toolsMenuMissing = await ev(`${JSON.stringify(menuHooks)}.filter(h=>!document.querySelector('[data-'+h+'-open-menu]')).join(',')`);
+  expect('toolsMenuHasRibbonTools', out.toolsMenuMissing === '');
+  await click('[data-kmap-open-menu]');
+  await sleep(300);
+  expect('kmapOpensFromMenu', await ev(`!!document.querySelector('[data-kmap]')`));
+  await click('[data-kmap-close]');
+  await sleep(200);
+  expect('kmapClosed', await ev(`!document.querySelector('[data-kmap]')`));
+  await ev(`${toolsMenu}?.click()`);
+  await sleep(200);
+  await click('[data-stats-open-menu]');
+  await sleep(300);
+  // The menu's Statistics entry takes the ribbon button's path: the report is built, so the window opens
+  expect('statsOpensFromMenu', await ev(`!!document.querySelector('[data-stats-modal]')`));
+  await click('[data-stats-close]');
+  await sleep(200);
+  expect('statsClosed', await ev(`!document.querySelector('[data-stats-modal]')`));
+
   // light / English
   await openDialog('en-light');
   const first = await state();
@@ -74,6 +113,25 @@ try {
   expect('defaultGlossy', (await toolboxStyle()) === 'glossy' && first.checked.includes('iconStyle:glossy'));
   expect('focusInDialog', first.focus === 'dialog');
   await shot('dialog-en-light.png');
+  // Top bar tools: K-Map off, ticked back on (the ribbon follows at once), Hex hidden, Restore default
+  await click('[data-preferences-section="toolbar"]');
+  await sleep(200);
+  out.ribbonToolsSection = await ev(`document.querySelector('[data-preferences="ribbonTools"]')?.textContent ?? null`);
+  expect('ribbonSectionUnchecked', await ev(`document.querySelector('[data-preferences-ribbon-tool="kmap"] input')?.checked === false && document.querySelector('[data-preferences-ribbon-tool="synth"] input')?.checked === true`));
+  expect('restoreDisabledOnDefault', await ev(`document.querySelector('[data-preferences="ribbonToolsRestore"]').disabled`));
+  await click('[data-preferences-ribbon-tool="kmap"] input');
+  await sleep(200);
+  out.ribbonWithKmap = await ribbonTools();
+  expect('kmapBackOnRibbon', out.ribbonWithKmap.endsWith('datasheets,kmap') && JSON.parse((await state()).prefs ?? '{}').ribbonHidden?.length === 0);
+  await clipShot('settings-ribbon-tools.png', '[data-preferences="dialog"]');
+  await click('[data-preferences-ribbon-tool="hex"] input');
+  await sleep(200);
+  expect('hexHidden', !(await ribbonTools()).includes('hex') && JSON.parse((await state()).prefs ?? '{}').ribbonHidden?.join() === 'hex');
+  await click('[data-preferences="ribbonToolsRestore"]');
+  await sleep(200);
+  expect('restoreDefault', (await ribbonTools()) === out.ribbonDefault && JSON.parse((await state()).prefs ?? '{}').ribbonHidden?.join() === 'kmap');
+  await click('[data-preferences-section="display"]');
+  await sleep(200);
   await click('[data-preferences-option="iconStyle:line"]');
   await sleep(300);
   expect('toolboxLine', (await toolboxStyle()) === 'line');

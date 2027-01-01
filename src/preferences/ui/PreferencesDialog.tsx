@@ -1,14 +1,24 @@
-// The Settings > Preferences… window: a list of sections on the left (Display for now; a new section is one more
-// SECTIONS entry and one more panel) and the section's settings on the right. The toolbox icon style lives in the
+// The Settings > Preferences… window: a list of sections on the left (Display, Top bar tools, Performance; a new
+// section is one more SECTIONS entry and one more panel) and the section's settings on the right. The toolbox icon style lives in the
 // preferences store; theme, language, canvas pattern and the component palette are the app's own state, which the
 // caller passes in with its setters, so the window and the old controls always show the same value. The backdrop is
 // not blurred, so a change shows at once in the window behind.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Gauge, Monitor, Settings, X, type LucideIcon } from 'lucide-react';
+import { Check, Gauge, Monitor, PanelTop, RotateCcw, Settings, X, type LucideIcon } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, currentLanguage, setLanguage } from '../../i18n';
 import { ToolboxIconInStyle } from '../../components/icons/toolboxIcons';
-import { PREFERENCES_NAMESPACE, TOOLBOX_ICON_STYLES, setPreference, usePreference, type ToolboxIconStyle } from '../index';
+import { tc } from '../../components/canvasText';
+import { RIBBON_TOOLS, type RibbonToolGroup } from '../../components/ribbonTools';
+import {
+  DEFAULT_RIBBON_HIDDEN,
+  PREFERENCES_NAMESPACE,
+  TOOLBOX_ICON_STYLES,
+  setPreference,
+  setRibbonToolShown,
+  usePreference,
+  type ToolboxIconStyle,
+} from '../index';
 
 export type GridPattern = 'dots' | 'lines' | 'clean';
 /** The component palette: the full library, folded to its strip of group icons, or not on screen at all */
@@ -24,9 +34,10 @@ export interface PreferencesDialogProps {
   onToolboxChange: (mode: ToolboxMode) => void;
 }
 
-type SectionId = 'display' | 'performance';
+type SectionId = 'display' | 'toolbar' | 'performance';
 const SECTIONS: { id: SectionId; icon: LucideIcon }[] = [
   { id: 'display', icon: Monitor },
+  { id: 'toolbar', icon: PanelTop },
   { id: 'performance', icon: Gauge },
 ];
 
@@ -105,6 +116,7 @@ export function PreferencesDialog(props: PreferencesDialogProps) {
           </nav>
           <div className="flex-1 min-w-0 overflow-y-auto p-4">
             {section === 'display' && <DisplaySection {...props} />}
+            {section === 'toolbar' && <ToolbarSection dark={dark} />}
             {section === 'performance' && <PerformanceSection dark={dark} />}
           </div>
         </div>
@@ -208,6 +220,65 @@ function DisplaySection({ dark, onThemeChange, gridMode, onGridModeChange, toolb
           { value: 'hidden', label: t('display.hidden') },
         ], onToolboxChange),
       )}
+    </div>
+  );
+}
+
+const RIBBON_GROUPS: RibbonToolGroup[] = ['analysis', 'library'];
+
+/** Which tools the top bar's lower row shows: a checkbox per tool, in the ribbon's order and groups */
+function ToolbarSection({ dark }: { dark: boolean }) {
+  const { t } = useTranslation(PREFERENCES_NAMESPACE);
+  const c = colors(dark);
+  const hidden = usePreference('ribbonHidden');
+  const isDefault = hidden.length === DEFAULT_RIBBON_HIDDEN.length && DEFAULT_RIBBON_HIDDEN.every((id) => hidden.includes(id));
+  return (
+    <div {...hook('ribbonTools')} className="py-3 flex flex-col gap-3">
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-semibold">{t('toolbar.tools')}</div>
+          <div className={`text-[11px] ${c.sub}`}>{t('toolbar.toolsHint')}</div>
+        </div>
+        <button
+          type="button"
+          {...hook('ribbonToolsRestore')}
+          disabled={isDefault}
+          className={`shrink-0 px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-default ${c.btn}`}
+          onClick={() => setPreference('ribbonHidden', DEFAULT_RIBBON_HIDDEN)}
+        >
+          <RotateCcw size={13} />
+          {t('toolbar.restore')}
+        </button>
+      </div>
+      {RIBBON_GROUPS.map((group) => (
+        <div key={group} className="flex flex-col gap-1.5">
+          <div className={`text-[10px] uppercase font-bold tracking-wider ${c.sub}`}>{t(`toolbar.${group}`)}</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {RIBBON_TOOLS.filter((tool) => tool.group === group).map((tool) => {
+              const on = !hidden.includes(tool.id);
+              const Icon = tool.icon;
+              return (
+                <label
+                  key={tool.id}
+                  data-preferences-ribbon-tool={tool.id}
+                  title={tc(tool.tipKey)}
+                  className={`rounded-lg border px-2.5 py-1.5 flex items-center gap-2 text-xs cursor-pointer transition-colors ${c.card}`}
+                >
+                  <input type="checkbox" className="sr-only" checked={on} onChange={(e) => setRibbonToolShown(tool.id, e.target.checked)} />
+                  <span
+                    aria-hidden
+                    className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${on ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-400'}`}
+                  >
+                    {on && <Check size={11} strokeWidth={3} />}
+                  </span>
+                  <Icon className={tool.iconClass} />
+                  <span className="font-semibold truncate">{tc(tool.labelKey)}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

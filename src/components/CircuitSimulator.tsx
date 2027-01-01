@@ -6698,6 +6698,45 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <span>{tc('menu.analyzer')}</span>
                 </button>
                 <button
+                  data-fsm-open-menu
+                  onClick={() => {
+                    ribbonActions.current.openFsm();
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <Workflow className="w-3.5 h-3.5 text-pink-500" />
+                  <span>{tc('menu.fsm')}</span>
+                </button>
+                <button
+                  data-testbench-open-menu
+                  onClick={() => {
+                    ribbonActions.current.openTestbench();
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <FlaskConical className="w-3.5 h-3.5 text-violet-500" />
+                  <span>{tc('menu.testbench')}</span>
+                </button>
+                <button
+                  data-hex-editor-open-menu
+                  onClick={() => {
+                    ribbonActions.current.openHexEditor();
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <Binary className="w-3.5 h-3.5 text-sky-500" />
+                  <span>{tc('menu.hexEditor')}</span>
+                </button>
+                <button
                   onClick={() => {
                     setHdlActiveTab('verilog');
                     setShowHdlModal(true);
@@ -6813,8 +6852,22 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <span>{tc('menu.packager')}</span>
                 </button>
                 <button
+                  data-datasheets-open-menu
                   onClick={() => {
-                    setShowStatsModal(true);
+                    ribbonActions.current.openDatasheets();
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>{tc('menu.datasheets')}</span>
+                </button>
+                <button
+                  data-stats-open-menu
+                  onClick={() => {
+                    handleOpenStatsModal();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -7468,6 +7521,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   </div>
                 </div>
                 <button
+                  data-kmap-close
                   onClick={() => setShowKMapModal(false)}
                   className={`p-2 rounded-xl cursor-pointer transition-colors ${isDark ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-200 text-slate-500 hover:text-slate-900'}`}
                 >
@@ -12828,7 +12882,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       {/* Circuit Statistics & CMOS Transistor Analysis Modal */}
       {showStatsModal && statsReport && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div data-stats-modal className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
               <div className="flex items-center gap-3">
@@ -12845,6 +12899,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </div>
               </div>
               <button
+                data-stats-close
                 onClick={() => setShowStatsModal(false)}
                 className="p-1.5 hover:bg-slate-200/80 text-slate-400 hover:text-slate-600 rounded-xl transition-colors cursor-pointer"
               >

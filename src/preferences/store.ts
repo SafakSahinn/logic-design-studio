@@ -7,6 +7,25 @@ import { useSyncExternalStore } from 'react';
 export type ToolboxIconStyle = 'line' | 'glossy';
 export const TOOLBOX_ICON_STYLES: readonly ToolboxIconStyle[] = ['line', 'glossy'];
 
+/** The tools the desktop ribbon's lower row can show, in the ribbon's order (the buttons: components/ribbonTools.ts) */
+export const RIBBON_TOOL_IDS = ['truthTable', 'synth', 'scope', 'fsm', 'testbench', 'hex', 'hdl', 'stats', 'pack', 'datasheets', 'kmap'] as const;
+export type RibbonToolId = (typeof RIBBON_TOOL_IDS)[number];
+/** Hidden by default: the K-Map solver, which sits in the Tools menu. The hidden ones are stored, not the shown
+ * ones, so a tool added to the ribbon later shows for everyone until they hide it */
+export const DEFAULT_RIBBON_HIDDEN: readonly RibbonToolId[] = ['kmap'];
+
+/** A stored list of hidden ribbon tools: the known ids, once each, in the ribbon's order; anything but a list gives
+ * the default */
+export function parseRibbonHidden(value: unknown): readonly RibbonToolId[] {
+  if (!Array.isArray(value)) return DEFAULT_RIBBON_HIDDEN;
+  return RIBBON_TOOL_IDS.filter((id) => value.includes(id));
+}
+
+/** The tools the ribbon shows, in its order, for a list of hidden ones */
+export function shownRibbonTools(hidden: readonly RibbonToolId[]): RibbonToolId[] {
+  return RIBBON_TOOL_IDS.filter((id) => !hidden.includes(id));
+}
+
 export interface Preferences {
   /** Icons of the desktop toolbox groups: outline drawings in the text colour, or the coloured emoji-style set */
   toolboxIconStyle: ToolboxIconStyle;
@@ -14,34 +33,40 @@ export interface Preferences {
   simWorker: boolean;
   /** (experimental, v5) Run a large gate-level circuit's gates and D flip-flops as one compiled island (kernel/island) */
   kernelIsland: boolean;
+  /** The tools hidden from the ribbon's lower row (every tool stays in the Tools menu either way) */
+  ribbonHidden: readonly RibbonToolId[];
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   toolboxIconStyle: 'glossy',
   simWorker: true,
   kernelIsland: false,
+  ribbonHidden: DEFAULT_RIBBON_HIDDEN,
 };
 
 const STORAGE_KEY = 'lds.preferences';
 
-/** The stored values that are still valid, on top of the defaults */
-function load(): Preferences {
+/** The stored values that are still valid, on top of the defaults (a missing, unknown or broken value: its default) */
+export function parsePreferences(stored: unknown): Preferences {
   const prefs = { ...DEFAULT_PREFERENCES };
-  try {
-    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
-    const stored: unknown = raw ? JSON.parse(raw) : null;
-    if (stored && typeof stored === 'object') {
-      const style = (stored as Record<string, unknown>).toolboxIconStyle;
-      if (TOOLBOX_ICON_STYLES.includes(style as ToolboxIconStyle)) prefs.toolboxIconStyle = style as ToolboxIconStyle;
-      const simWorker = (stored as Record<string, unknown>).simWorker;
-      if (typeof simWorker === 'boolean') prefs.simWorker = simWorker;
-      const kernelIsland = (stored as Record<string, unknown>).kernelIsland;
-      if (typeof kernelIsland === 'boolean') prefs.kernelIsland = kernelIsland;
-    }
-  } catch {
-    // Storage unavailable or a broken value: the defaults
+  if (stored && typeof stored === 'object') {
+    const values = stored as Record<string, unknown>;
+    if (TOOLBOX_ICON_STYLES.includes(values.toolboxIconStyle as ToolboxIconStyle)) prefs.toolboxIconStyle = values.toolboxIconStyle as ToolboxIconStyle;
+    if (typeof values.simWorker === 'boolean') prefs.simWorker = values.simWorker;
+    if (typeof values.kernelIsland === 'boolean') prefs.kernelIsland = values.kernelIsland;
+    if ('ribbonHidden' in values) prefs.ribbonHidden = parseRibbonHidden(values.ribbonHidden);
   }
   return prefs;
+}
+
+function load(): Preferences {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
+    return parsePreferences(raw ? JSON.parse(raw) : null);
+  } catch {
+    // Storage unavailable or a broken value: the defaults
+    return { ...DEFAULT_PREFERENCES };
+  }
 }
 
 let current: Preferences = load();
@@ -60,6 +85,13 @@ export function setPreference<K extends keyof Preferences>(key: K, value: Prefer
     // ignore: the value still holds for this session
   }
   for (const listener of listeners) listener();
+}
+
+/** Shows or hides one tool on the ribbon, keeping the ribbon's order */
+export function setRibbonToolShown(id: RibbonToolId, shown: boolean): void {
+  const hidden = current.ribbonHidden;
+  if (hidden.includes(id) !== shown) return;
+  setPreference('ribbonHidden', RIBBON_TOOL_IDS.filter((t) => (t === id ? !shown : hidden.includes(t))));
 }
 
 export function subscribePreferences(listener: () => void): () => void {

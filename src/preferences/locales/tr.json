@@ -10,7 +10,8 @@
   },
   "section": {
     "display": "Görüntü",
-    "performance": "Performans"
+    "performance": "Performans",
+    "toolbar": "Üst şerit araçları"
   },
   "display": {
     "iconStyle": "Araç kutusu simgeleri",
@@ -45,5 +46,12 @@
     "kernelIslandHint": "Yalnız hızlı kipte: büyük bir kapı düzeyi devrenin kapıları ve D flip-flop'ları tek bir derlenmiş blok olarak çalışır (masaüstünde arka planda derlenen WebAssembly ile). Sonuçlar her saat tikinin sonunda aynıdır, tik içinde değil. Simülasyon yeniden başlayınca etkili olur.",
     "on": "Açık",
     "off": "Kapalı"
+  },
+  "toolbar": {
+    "tools": "Üst şerit araçları",
+    "toolsHint": "Üst şeridin alt sırasındaki araç düğmeleri. Gizlenen bir araç Araçlar menüsünde kalır.",
+    "analysis": "Analiz",
+    "library": "Entegre kütüphanesi",
+    "restore": "Varsayılana dön"
   }
 }

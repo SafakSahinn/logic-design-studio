@@ -10,7 +10,8 @@
   },
   "section": {
     "display": "Display",
-    "performance": "Performance"
+    "performance": "Performance",
+    "toolbar": "Top bar tools"
   },
   "display": {
     "iconStyle": "Toolbox icons",
@@ -45,5 +46,12 @@
     "kernelIslandHint": "Fast mode only: a large gate-level circuit's gates and D flip-flops run as one compiled block (on the desktop as WebAssembly, built in the background). The results are the same at the end of every clock tick, not within it. Takes effect when the simulation starts again.",
     "on": "On",
     "off": "Off"
+  },
+  "toolbar": {
+    "tools": "Top bar tools",
+    "toolsHint": "The tool buttons on the lower row of the top bar. A hidden tool stays in the Tools menu.",
+    "analysis": "Analysis",
+    "library": "IC library",
+    "restore": "Restore default"
   }
 }

@@ -234,6 +234,10 @@
     "synth": "Synthesize Circuit from Boolean Function",
     "packager": "Custom IC Packager",
     "stats": "Circuit Statistics & BOM Report",
+    "fsm": "Finite State Machine (FSM) Designer",
+    "testbench": "Testbench & Test Vectors",
+    "hexEditor": "Hex Memory Editor (RAM / ROM)",
+    "datasheets": "IC Datasheets (74xx)",
     "view": "View",
     "leftPalette": "Left Component Palette",
     "gridGuides": "Grid Guides",
@@ -291,7 +295,11 @@
     "stats": "Statistics & CMOS",
     "packTip": "Package the circuit on the canvas as a custom IC (subcircuit)",
     "pack": "Package IC",
-    "datasheetsTip": "74xx series and IC pinouts"
+    "datasheetsTip": "74xx series and IC pinouts",
+    "testbench": "Testbench",
+    "hdl": "HDL & FPGA",
+    "datasheets": "Datasheets",
+    "kmap": "K-Map"
   },
   "side": {
     "library": "Component Library",

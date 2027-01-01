@@ -234,6 +234,10 @@
     "synth": "Boole Fonksiyonundan Devre Sentezle",
     "packager": "Özel Entegre (IC) Paketleyici",
     "stats": "Devre İstatistikleri & BOM Raporu",
+    "fsm": "Durum Makinesi (FSM) Tasarımcısı",
+    "testbench": "Testbench & Test Vektörleri",
+    "hexEditor": "Hex Bellek Düzenleyici (RAM / ROM)",
+    "datasheets": "Entegre Veri Sayfaları (74xx)",
     "view": "Görünüm",
     "leftPalette": "Sol Bileşen Paleti",
     "gridGuides": "Izgara Kılavuzları",
@@ -291,7 +295,11 @@
     "stats": "İstatistik & CMOS",
     "packTip": "Tuvaldeki Devreyi Özel Entegre (IC / Alt Devre) Olarak Paketle",
     "pack": "IC Paketle",
-    "datasheetsTip": "74xx Serisi ve Entegre Bacak Şemaları"
+    "datasheetsTip": "74xx Serisi ve Entegre Bacak Şemaları",
+    "testbench": "Testbench",
+    "hdl": "HDL & FPGA",
+    "datasheets": "Datasheets",
+    "kmap": "K-Map"
   },
   "side": {
     "library": "Bileşen Kütüphanesi",

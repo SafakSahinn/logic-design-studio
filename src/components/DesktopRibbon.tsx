@@ -2,36 +2,28 @@
 // analysis tools. A memoized component of its own: a running clock re-renders the simulator every batch, and drawing
 // the ribbon each time (about sixty elements, a translation per label) cost over half a millisecond of every batch.
 // Its actions go through a ref, so the buttons always call the simulator's current handlers.
-import { memo, type RefObject } from 'react';
+import { Fragment, memo, type RefObject } from 'react';
 import {
   Activity,
-  BarChart3,
-  Binary,
-  Calculator,
   Download,
-  FileCode,
   FilePlus,
-  FileText,
-  FlaskConical,
   FolderOpen,
   Image as ImageIcon,
   Moon,
-  Package,
   Pause,
   Play,
   Redo2,
   Save,
-  Sparkles,
   StepForward,
   Sun,
-  Table,
   Trash2,
   Undo2,
-  Workflow,
 } from 'lucide-react';
 import { CLOCK_BUTTON_RATES, formatHz } from '../parts/clock/model';
 import { tc } from './canvasText';
 import { ClockRateSelect } from './ClockRateSelect';
+import { usePreference } from '../preferences/store';
+import { RIBBON_TOOLS, RIBBON_TOOL_BASE, type RibbonToolGroup } from './ribbonTools';
 
 /** What the ribbon's buttons do (the simulator's current handlers) */
 export interface DesktopRibbonActions {
@@ -75,6 +67,29 @@ export interface DesktopRibbonProps {
 }
 
 export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, clockHz, clockCustomRequest, canUndo, canRedo, showWaveform, actions }: DesktopRibbonProps) {
+  const hidden = usePreference('ribbonHidden');
+  const shownTools = RIBBON_TOOLS.filter((tool) => !hidden.includes(tool.id));
+  const renderGroup = (group: RibbonToolGroup) =>
+    shownTools
+      .filter((tool) => tool.group === group)
+      .map((tool, i) => {
+        const Icon = tool.icon;
+        return (
+          <Fragment key={tool.id}>
+            {tool.divider && i > 0 && <div className={`w-[1px] h-4 mx-0.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />}
+            <button
+              data-ribbon-tool={tool.id}
+              onClick={() => actions.current[tool.action]()}
+              className={`${tool.base ?? RIBBON_TOOL_BASE} ${tool.colors(isDark, tool.id === 'scope' && showWaveform)}`}
+              title={tc(tool.tipKey)}
+            >
+              <Icon className={tool.iconClass} />
+              <span>{tc(tool.labelKey)}</span>
+              {tool.pulse && <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />}
+            </button>
+          </Fragment>
+        );
+      });
   return (
     <div className={`flex flex-col select-none transition-colors shrink-0 ${
       isDark ? 'bg-[#0D1322] text-slate-300' : 'bg-white text-slate-700'
@@ -272,179 +287,20 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
         </div>
       </div>
 
-      {/* Tier 2: Alt Sıra - Analiz & Mühendislik Suite (Yeni Eklenenler) */}
-      <div data-ribbon-tools className={`h-9 border-b flex items-center justify-between px-3 text-xs ${
-        isDark ? 'bg-[#090E1A] border-slate-800' : 'bg-slate-50 border-slate-200'
-      }`}>
-        {/* Left: Analiz Suite Butonları */}
-        <div className="flex items-center gap-1 2xl:gap-1.5 min-w-0 overflow-hidden">
-          <span className="hidden 2xl:inline text-[10px] whitespace-nowrap uppercase font-bold tracking-wider text-slate-400 mr-1">
-            {tc('toolbar.analysisSuite')}
-          </span>
-
-          {/* Doğruluk Tablosu */}
-          <button
-            onClick={() => actions.current.openTruthTable()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border-indigo-800/60'
-                : 'bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 border-indigo-200/80'
-            }`}
-            title={tc('toolbar.truthTableTip')}
-          >
-            <Table className="w-3.5 h-3.5 text-indigo-400" />
-            <span>{tc('toolbar.truthTable')}</span>
-          </button>
-
-          {/* Boole Sentez */}
-          <button
-            onClick={() => actions.current.openSynthesizer()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 border-amber-800/60'
-                : 'bg-amber-50/80 hover:bg-amber-100 text-amber-800 border-amber-200/80'
-            }`}
-            title={tc('toolbar.synthTip')}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>{tc('toolbar.synth')}</span>
-          </button>
-
-          {/* Osiloskop */}
-          <button
-            onClick={() => actions.current.toggleWaveform()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              showWaveform
-                ? 'bg-slate-900 text-cyan-300 border-slate-700'
-                : isDark
-                ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-            }`}
-            title={tc('toolbar.scopeTip')}
-          >
-            <Activity className="w-3.5 h-3.5 text-cyan-400" />
-            <span>{tc('toolbar.scope')}</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-          </button>
-
-          {/* FSM Tasarla */}
-          <button
-            onClick={() => actions.current.openFsm()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-pink-950/60 hover:bg-pink-900/80 text-pink-300 border-pink-800/60'
-                : 'bg-pink-50/80 hover:bg-pink-100 text-pink-700 border-pink-200/80'
-            }`}
-            title={tc('toolbar.fsmTip')}
-          >
-            <Workflow className="w-3.5 h-3.5 text-pink-400" />
-            <span>{tc('toolbar.fsm')}</span>
-          </button>
-
-          {/* Testbench */}
-          <button
-            onClick={() => actions.current.openTestbench()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-violet-950/60 hover:bg-violet-900/80 text-violet-300 border-violet-800/60'
-                : 'bg-violet-50/80 hover:bg-violet-100 text-violet-700 border-violet-200/80'
-            }`}
-            title={tc('toolbar.testbenchTip')}
-          >
-            <FlaskConical className="w-3.5 h-3.5 text-violet-400" />
-            <span>Testbench</span>
-          </button>
-
-          {/* Hex Bellek */}
-          <button
-            onClick={() => actions.current.openHexEditor()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-sky-950/60 hover:bg-sky-900/80 text-sky-300 border-sky-800/60'
-                : 'bg-sky-50/80 hover:bg-sky-100 text-sky-800 border-sky-200/80'
-            }`}
-            title={tc('toolbar.hexTip')}
-          >
-            <Binary className="w-3.5 h-3.5 text-sky-400" />
-            <span>{tc('toolbar.hex')}</span>
-          </button>
-
-          {/* HDL & FPGA */}
-          <button
-            onClick={() => actions.current.openHdl()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border-emerald-800/60'
-                : 'bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 border-emerald-200/80'
-            }`}
-            title={tc('toolbar.hdlTip')}
-          >
-            <FileCode className="w-3.5 h-3.5 text-emerald-400" />
-            <span>HDL & FPGA</span>
-          </button>
-
-          {/* İstatistik & CMOS */}
-          <button
-            onClick={() => actions.current.openStats()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
-                : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
-            }`}
-            title={tc('toolbar.statsTip')}
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-blue-400" />
-            <span>{tc('toolbar.stats')}</span>
-          </button>
+      {/* Tier 2: the analysis tools (left) and the IC library tools (right), the ones the ribbonHidden preference does not hide */}
+      {shownTools.length > 0 && (
+        <div data-ribbon-tools className={`h-9 border-b flex items-center justify-between px-3 text-xs ${
+          isDark ? 'bg-[#090E1A] border-slate-800' : 'bg-slate-50 border-slate-200'
+        }`}>
+          <div className="flex items-center gap-1 2xl:gap-1.5 min-w-0 overflow-hidden">
+            <span className="hidden 2xl:inline text-[10px] whitespace-nowrap uppercase font-bold tracking-wider text-slate-400 mr-1">
+              {tc('toolbar.analysisSuite')}
+            </span>
+            {renderGroup('analysis')}
+          </div>
+          <div className="flex items-center gap-1 2xl:gap-1.5 shrink-0 ml-1">{renderGroup('library')}</div>
         </div>
-
-        {/* Right: Entegre Paketleme, Datasheets, K-Map & Sayı Dönüşümü */}
-        <div className="flex items-center gap-1 2xl:gap-1.5 shrink-0 ml-1">
-          {/* IC Paketle */}
-          <button
-            onClick={() => actions.current.openPack()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-blue-950/70 hover:bg-blue-900/90 text-blue-300 border-blue-800/60'
-                : 'bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 text-blue-800 border-blue-200'
-            }`}
-            title={tc('toolbar.packTip')}
-          >
-            <Package className="w-3.5 h-3.5 text-blue-400" />
-            <span>{tc('toolbar.pack')}</span>
-          </button>
-
-          {/* Datasheets */}
-          <button
-            onClick={() => actions.current.openDatasheets()}
-            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
-              isDark
-                ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-            }`}
-            title={tc('toolbar.datasheetsTip')}
-          >
-            <FileText className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Datasheets</span>
-          </button>
-
-          <div className={`w-[1px] h-4 mx-0.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
-
-          {/* K-Map */}
-          <button
-            onClick={() => actions.current.openKMap()}
-            className={`px-1.5 2xl:px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors cursor-pointer border ${
-              isDark
-                ? 'bg-blue-950/70 hover:bg-blue-900 border-blue-800 text-blue-300'
-                : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
-            }`}
-            title={tc('menu.kmap')}
-          >
-            <Calculator className="w-3.5 h-3.5 text-blue-500" />
-            <span>K-Map</span>
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   );
 });
