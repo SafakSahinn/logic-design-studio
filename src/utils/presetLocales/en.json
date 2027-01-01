@@ -710,7 +710,7 @@
     },
     "rv32i_color_snake": {
       "name": "Color Snake (RV32I + Tile & Sprite)",
-      "description": "A snake game in colour on the RV32I Game Console, on the same circuit as \"Color Blocks\": the tile and sprite graphics processor on slot 2 of the expansion bus, the clock at its own 4.2 kHz, the chip's beam at 4 lines a clock. The grass, the walls, the apples, the text and the snake's body are tiles of the chip's map; a cell is 16 x 16 pixels, and the head and the tail are sprites (two 8 x 16 halves each) that glide a few pixels each frame, so the snake moves smoothly at 40 frames a second (105 cycles a frame) while the CPU writes only a few words a frame. The ROM already holds the sample \"Color Snake\" compiled, so it plays at once: A starts, the arrows steer, B pauses.",
+      "description": "A snake game in colour on the RV32I Game Console, on the same circuit as \"Color Blocks\": the tile and sprite graphics processor on slot 2 of the expansion bus, the chip's beam at 4 lines a clock, but the clock at its own 6 kHz. The grass, the walls, the apples, the text and the snake's body are tiles of the chip's map; a cell is 16 x 16 pixels, and the head and the tail are sprites (two 8 x 16 halves each) that glide a few pixels each frame, so the snake moves smoothly at 40 frames a second (150 cycles a frame) while the CPU writes only a few words a frame. The ROM already holds the sample \"Color Snake\" compiled, so it plays at once: A starts, the arrows steer, B pauses.",
       "labels": {}
     },
     "rv32i_color_bricks": {

@@ -27,17 +27,18 @@ Joystick de çalışır: yarıdan fazla itildiğinde ok düğmeleri sayılır.
 
 * Kırmızı elmaları ye; duvarlardan ve kendi kuyruğundan uzak dur.
 * Her elma yılanı 2 hücre uzatır ve hız kadar puan verir.
-* Her 5 elmada hız 1'den 6'ya kadar artar: hız 1'de bir hücre 8 kare sürer (saniyede 5 hücre), hız 6'da 3 kare.
+* Her 5 elmada hız 1'den 6'ya kadar artar: hız 1'de bir hücre 8 kare sürer (saniyede 5 hücre), hız 6'da 3 kare (saniyede 13,3 hücre).
 * Hızlı art arda basılan iki dönüşün ikisi de saklanır, sonraki iki hücrenin her biri için bir tane. Bu yüzden iki
   basışla geri dönüş hız 6'da bile olur. Doğrudan geri dönüş yok sayılır.
 * HIGH, RESET'e kadar en iyi skoru tutar.
 
 ## Devre
 
-Hazır devre **Renkli Bloklar** ile aynı devredir ([color-blocks.tr.md](color-blocks.tr.md), "Devre"): karo ve
-sprite çipi genişleme yolunun 2. yuvasında olan RV32I Oyun Konsolu; saat kendi **4,2 kHz** hızında, çipin taraması
-"saatte 4 satır". Yalnız ROM'daki program farklıdır. Bir oyun karesi 105 çevrimdir, yani 4,2 kHz saniyede 40 kare
-verir; çip her 66 çevrimde yeni bir resim gösterir, oyunun karelerinden daha sık.
+Hazır devre **Renkli Bloklar**'ın devresidir ([color-blocks.tr.md](color-blocks.tr.md), "Devre"): karo ve sprite
+çipi genişleme yolunun 2. yuvasında olan RV32I Oyun Konsolu, çipin taraması "saatte 4 satır". İki şey farklıdır:
+ROM'daki program ve saat; saat Renkli Bloklar'ın 4,2 kHz'i yerine kendi **6 kHz** hızında çalışır (nedenini 5.
+kısım anlatır). Bir oyun karesi 150 çevrimdir, yani 6 kHz saniyede 40 kare verir; çip her 66 çevrimde yeni bir resim
+gösterir, oyunun karelerinden daha sık.
 
 Program çipin görüntü belleğine (paletler, sprite'lar, karo haritası, karo resimleri) iki yazmaç üzerinden ulaşır.
 **VADDR** görüntü belleğinde bir adres tutar. **VDATA**'ya yapılan her yazma oraya bir kelime yazar ve VADDR'yi 1
@@ -114,7 +115,7 @@ gösterir; aradaki her hücre olduğu gibi kalır. Yılan büyürken kuyruk spri
 ### 5. Bir adım
 
 Bir adım parçalar hâlinde, her parça bir önceki adımın başka bir karesinde hesaplanır; böylece hiçbir karenin işi
-105 çevrimini fazla aşmaz. 6. hızda bir adımın yalnız 3 karesi vardır ve bir karenin kendi işi (bekleme, düğmeler,
+150 çevrimini fazla aşmaz. 6. hızda bir adımın yalnız 3 karesi vardır ve bir karenin kendi işi (bekleme, düğmeler,
 ses ve sprite'lar) her birinin zaten yaklaşık 60 çevrimini alır.
 
 * `tail_part`, ilk karede: kuyruk hücresini boşaltır, böylece baş kuyruğun terk ettiği hücreye girebilir; bir
@@ -133,9 +134,15 @@ kare geç bitiyor, sonraki kareler de açığı kapatmak için art arda geliyord
 hücrede durup sıçrıyordu. 6. hızda oyun hıza yetişemiyordu bile (yaklaşık 60 çevrimlik 3 kare artı 140 çevrim, bir
 hücrenin 315 çevriminden fazladır).
 
+İş karelere dağıtılınca 1-5. hızlarda sığdı, ama 6. hızda oyun hâlâ yaklaşık %9 yavaş kalıyordu: saat o zaman
+4,2 kHz, bir kare 105 çevrim, bir hücre 315 çevrimdi; yaklaşık 62 çevrimlik 3 kare artı yaklaşık 150 çevrimlik adım
+işi sığmıyordu. Bu yüzden hazır devrenin saati 6 kHz, bir kare 150 çevrim oldu. Oyun yine saniyede 40 kare çalışır;
+bir hücrenin sürdüğü kare sayıları (`STEP_FRAMES`) aynı kaldı ve 1-5. hızlar eski hızlarını korur. 6. hızda bir
+hücrenin artık 450 çevrimi vardır ve yılan saniyede tam 13,3 hücre gider.
+
 ### 6. Bir kare
 
-`next_frame` karenin zamanını çevrim sayacında bekler (105 çevrim), düğmeleri okur (`keys` basılı tutulanlar,
+`next_frame` karenin zamanını çevrim sayacında bekler (150 çevrim), düğmeleri okur (`keys` basılı tutulanlar,
 `pressed` bu karede yeni basılanlar), sesi ilerletir ve her 10 karede elmanın parlaklık rengini değiştirir; palete tek
 bir yazma. Her kare sprite'ları bundan hemen sonra, öteki işlerinden önce yazar; böylece sprite'lar her karenin aynı
 anında hareket eder.

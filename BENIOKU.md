@@ -55,7 +55,7 @@ Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, aç
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/img/tr/showcase-color-blocks.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite çipinde çalışan renkli düşen bloklar oyunu Color Blocks"><br><sub><b>Renkli Bloklar.</b> Tek çevrimli RV32I işlemcide çalışan bir C programı karo ve sprite çipini sürer: 7 renkli parça, NEXT, puan ve seviyeler; 4,2 kHz'te saniyede 40 kare.</sub></td>
-    <td width="50%" valign="top"><img src="docs/img/tr/showcase-color-snake.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite çipinde çalışan, kare bloklardan yılan oyunu Renkli Yılan"><br><sub><b>Renkli Yılan.</b> Resmi karo ve sprite çipi oluşturur: gövde harita karoları, baş ve kuyruk karede birkaç piksel kayan sprite'lar. 4,2 kHz'te saniyede 40 kare, yönü bir betik verir.</sub></td>
+    <td width="50%" valign="top"><img src="docs/img/tr/showcase-color-snake.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite çipinde çalışan, kare bloklardan yılan oyunu Renkli Yılan"><br><sub><b>Renkli Yılan.</b> Resmi karo ve sprite çipi oluşturur: gövde harita karoları, baş ve kuyruk karede birkaç piksel kayan sprite'lar. 6 kHz'te saniyede 40 kare, yönü bir betik verir.</sub></td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/tr/showcase-color-bricks.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite çipinde çalışan tuğla kırma oyunu Renkli Tuğlalar"><br><sub><b>Renkli Tuğlalar.</b> Tuğlalar harita karoları, top ve 4 parçalı raket sprite'lar; pembe tuğla iki vuruşta kırılır, altın tuğla bir fanfar çalar. 4,2 kHz'te saniyede yaklaşık 31 kare, yönü bir betik verir.</sub></td>

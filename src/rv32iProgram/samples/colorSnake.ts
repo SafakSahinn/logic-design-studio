@@ -131,13 +131,13 @@ export const COLOR_SNAKE_C = String.raw`// Color Snake: a snake game on the tile
 //   VADDR (an address in the chip's video memory) and VDATA (a word there; VADDR then steps on).
 //
 // Timing
-//   The game runs in frames of FRAME_CYCLES clock cycles: 105 cycles at the preset's 4.2 kHz clock is 40 frames a
+//   The game runs in frames of FRAME_CYCLES clock cycles: 150 cycles at the preset's 6 kHz clock is 40 frames a
 //   second. A step (one cell) takes STEP_FRAMES[speed] frames: 8 frames, 5 cells a second, at speed 1. Every frame
 //   moves the sprites first; the work of the next step is spread over three of the frames (see "the steps"), so
 //   the sprites move evenly at each speed, also at speed 6 with 3 frames a cell.
 #include "tilesprite.h"
 
-#define FRAME_CYCLES 105 /* 4.2 kHz / 40: 40 frames a second (the tests too: they check the pacing) */
+#define FRAME_CYCLES 150 /* 6 kHz / 40: 40 frames a second (the tests too: they check the pacing) */
 
 /* Frames a step takes, by speed 1-6 (40 frames = 1 second) */
 static const unsigned char STEP_FRAMES[7] = {0, 8, 7, 6, 5, 4, 3};
@@ -554,7 +554,7 @@ static void queue_turn(void) {
 /* ---- the steps ------------------------------------------------------------------------------------------------ */
 
 /* A step (the head on a cell, the tail after it unless the snake grows) is worked out in parts spread over the frames
-   of the step before it, so that no frame has much more work than fits in it: at speed 6 a step has 3 frames of 105
+   of the step before it, so that no frame has much more work than fits in it: at speed 6 a step has 3 frames of 150
    cycles, and a frame's own work (the wait, the buttons, the sound, the sprites) takes about 60 of them.
      tail_part   the first frame of a step: the tail's next cell (no button changes it)
      head_part   the frame before the last: the turn pressed by then, the head's next cell, a crash, an apple

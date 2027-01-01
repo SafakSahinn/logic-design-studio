@@ -26,7 +26,7 @@ For each game (`snake` and `blocks` by default) the script
    (the toolbar's rate is not set), the script presses START on the canvas after the warm-up and holds DOWN while
    it measures (a piece falls a row every frame), and the video changes are frames in which a dot's or a segment's
    `fill` changed.
-   For *colorSnake* (`?preset=rv32i_color_snake`, the game in its ROM) the clock keeps its own 4.2 kHz, the script
+   For *colorSnake* (`?preset=rv32i_color_snake`, the game in its ROM) the clock keeps its own 6 kHz, the script
    presses A and pulses it, and the video changes are the chip's pictures (`data-frame`). *colorBricks*
    (`?preset=rv32i_color_bricks`) is measured the same way: the pulses serve each ball.
    For *snake*, *bricks* (the C++ sample, only when named) and *gateSnake* the script pulses A (down and up every

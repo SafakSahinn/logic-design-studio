@@ -29,17 +29,18 @@ The joystick works too: pushed past half way it counts as the arrow buttons.
 * Eat the red apples and keep off the walls and your own tail.
 * Each apple makes the snake 2 cells longer and gives as many points as the speed.
 * Every 5 apples the speed goes up, from 1 to 6: a cell takes 8 frames at speed 1 (5 cells a second) and 3 frames
-  at speed 6.
+  at speed 6 (13.3 cells a second).
 * Two turns pressed quickly are both kept, one for each of the next two cells. A U-turn in two presses therefore
   works even at speed 6. A turn straight back is ignored.
 * HIGH keeps the best score until RESET.
 
 ## The circuit
 
-The preset is the same circuit as **Color Blocks** ([color-blocks.md](color-blocks.md), "The circuit"): the RV32I
-Game Console with the tile and sprite chip on slot 2 of its expansion bus, the clock at its own **4.2 kHz** and the
-chip's beam at "4 lines a clock". Only the program in the ROM differs. A game frame is 105 cycles, so 4.2 kHz gives
-40 frames a second, and the chip shows a new picture every 66 cycles, more often than the game's frames.
+The preset is the circuit of **Color Blocks** ([color-blocks.md](color-blocks.md), "The circuit"): the RV32I Game
+Console with the tile and sprite chip on slot 2 of its expansion bus and the chip's beam at "4 lines a clock". Two
+things differ: the program in the ROM, and the clock, which runs at its own **6 kHz** instead of Color Blocks'
+4.2 kHz (section 5 tells why). A game frame is 150 cycles, so 6 kHz gives 40 frames a second, and the chip shows a
+new picture every 66 cycles, more often than the game's frames.
 
 The program reaches the chip's video memory (palettes, sprites, the tile map, the tile pictures) through two
 registers. **VADDR** holds an address in the video memory. Each store to **VDATA** writes a word there and moves
@@ -117,7 +118,7 @@ show through their see-through edges.
 ### 5. A step
 
 A step is worked out in parts, each in a different frame of the step before it, so that no frame has much more
-work than its 105 cycles hold. At speed 6 a step has only 3 frames, and a frame's own work (the wait, the buttons,
+work than its 150 cycles hold. At speed 6 a step has only 3 frames, and a frame's own work (the wait, the buttons,
 the sound and the sprites) already takes about 60 cycles of each.
 
 * `tail_part`, in the first frame: the tail frees its cell, so the head may take the cell the tail leaves, and
@@ -136,9 +137,15 @@ then ended a whole frame late and the next frames came one after the other to ca
 snake stopped and jumped at every cell; at speed 6 the game could not even keep up (3 frames of about 60 cycles
 plus 140 cycles is more than the 315 cycles of a cell).
 
+Spread over the frames, the work fitted at speeds 1 to 5, but at speed 6 the game still ran about 9 % slow: the
+clock was 4.2 kHz then, a frame 105 cycles and a cell 315, and 3 frames of about 62 cycles plus about 150 cycles of
+step work did not fit. So the preset's clock became 6 kHz and a frame 150 cycles. The game still runs 40 frames a
+second, so the frames a cell takes (`STEP_FRAMES`) stay as they were and speeds 1 to 5 keep their pace; at speed 6 a
+cell has 450 cycles now and the snake makes its full 13.3 cells a second.
+
 ### 6. A frame
 
-`next_frame` waits for the frame's time on the cycle counter (105 cycles), reads the buttons (`keys` held, `pressed`
+`next_frame` waits for the frame's time on the cycle counter (150 cycles), reads the buttons (`keys` held, `pressed`
 new this frame), moves the sound on and every 10 frames changes the apple's shine colour, one store to the palette.
 Each frame writes the sprites right after that, before its other work, so the sprites move at the same point of
 every frame.

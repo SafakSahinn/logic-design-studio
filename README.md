@@ -55,7 +55,7 @@ come from the desktop app (`npm run showcase:shots`, light theme).
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/img/en/showcase-color-blocks.gif" alt="Color Blocks, a colour falling-blocks game, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Blocks.</b> A C program on the single-cycle RV32I processor drives the tile and sprite chip: 7 coloured pieces, NEXT, score and levels, 40 frames a second at 4.2 kHz.</sub></td>
-    <td width="50%" valign="top"><img src="docs/img/en/showcase-color-snake.gif" alt="Color Snake, a snake game of square blocks, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Snake.</b> The tile and sprite chip composes the picture: the body is map tiles, the head and the tail are sprites that glide a few pixels a frame. 40 frames a second at 4.2 kHz, a script steers.</sub></td>
+    <td width="50%" valign="top"><img src="docs/img/en/showcase-color-snake.gif" alt="Color Snake, a snake game of square blocks, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Snake.</b> The tile and sprite chip composes the picture: the body is map tiles, the head and the tail are sprites that glide a few pixels a frame. 40 frames a second at 6 kHz, a script steers.</sub></td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/en/showcase-color-bricks.gif" alt="Color Bricks, a brick-breaking game, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Bricks.</b> Bricks are map tiles, the ball and the 4-part paddle sprites; pink bricks take two hits, gold ones play a fanfare. About 31 frames a second at 4.2 kHz, a script steers.</sub></td>

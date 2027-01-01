@@ -18,8 +18,12 @@ import { COLOR_BLOCKS, RV32I_TILESPRITE } from './memoryMap';
 import { withProgramImage } from './programImage';
 import type { PeriphImage } from './periphImages';
 
-/** The console for Color Blocks with `program` in the ROM (default: the template's demo) */
-export function rv32iColorBlocksConsole(program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
+/** The console for Color Blocks with `program` in the ROM (default: the template's demo), its clock at `clockHz` */
+export function rv32iColorBlocksConsole(
+  program: readonly number[] = RV32I_DEMO_WORDS,
+  data: readonly number[] = [],
+  clockHz: number = COLOR_BLOCKS.clockHz,
+): Rv32iTemplate {
   return buildRv32iTemplate(
     program,
     data,
@@ -27,7 +31,7 @@ export function rv32iColorBlocksConsole(program: readonly number[] = RV32I_DEMO_
       addGameIo(s, io);
       addTileSprite(s, 11, COLOR_BLOCKS.timing, COLOR_BLOCKS.scale);
     },
-    { expansionDriven: [RV32I_TILESPRITE.slot], clockHz: COLOR_BLOCKS.clockHz },
+    { expansionDriven: [RV32I_TILESPRITE.slot], clockHz },
   );
 }
 

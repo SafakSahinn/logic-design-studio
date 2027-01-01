@@ -55,7 +55,10 @@ export const RV32I_TILESPRITE = { slot: 2, timing: 0, label: 'TILE/SPRITE' } as 
  * the game's frame in clock cycles (the sample's FRAME_CYCLES) and the chip's screen scale */
 export const COLOR_BLOCKS = { clockHz: 4200, timing: -2, frameCycles: 105, scale: 2 } as const;
 export const COLOR_BLOCKS_PRESET_ID = 'rv32i_color_blocks';
-/** The Color Snake preset (colorSnake.ts): the same console, clock and chip settings as Color Blocks */
+/** The Color Snake preset (colorSnake.ts): the Color Blocks console and chip settings with a faster clock of its own,
+ * 6 kHz, and 150 cycles a frame (the sample's FRAME_CYCLES): 40 frames a second as Color Blocks, with room in the 3
+ * frames of a cell at speed 6 for the step's work */
+export const COLOR_SNAKE = { clockHz: 6000, frameCycles: 150 } as const;
 export const COLOR_SNAKE_PRESET_ID = 'rv32i_color_snake';
 /** The Color Bricks preset (colorBricks.ts): the same console, clock and chip settings, 135 cycles a frame (about 31 a
  * second: a little over the 30 the GUI test asks for) */

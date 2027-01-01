@@ -6,14 +6,14 @@
 //                     length, speed 2 after 5 apples, 7 frames a cell), pause, the crash, GAME OVER with HIGH, a new
 //                     game; the engine keeping the kernel's chip state
 //   colorSnakeImage   src/presets/rv32i/colorSnakeImage.ts is the sample compiled now (COLOR_SNAKE_IMAGE_UPDATE=1
-//                     writes it); the preset plays from its own ROM, a cell every 8 frames at 4.2 kHz while it is
+//                     writes it); the preset plays from its own ROM, a cell every 8 frames at 6 kHz while it is
 //                     steered
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
 import { rv32iColorSnake, rv32iColorSnakeConsole } from '../../src/presets/rv32i/colorSnake';
-import { COLOR_BLOCKS, COLOR_SNAKE_PRESET_ID } from '../../src/presets/rv32i/memoryMap';
+import { COLOR_BLOCKS, COLOR_SNAKE, COLOR_SNAKE_PRESET_ID } from '../../src/presets/rv32i/memoryMap';
 import { COLOR_SNAKE_IMAGE } from '../../src/presets/rv32i/colorSnakeImage';
 import type { PeriphImage } from '../../src/presets/rv32i/periphImages';
 import { getTsConfig, tsRunOf, tsWord, TS_POWER_ON, type TsRun } from '../../src/parts/tileSprite/model';
@@ -46,8 +46,8 @@ const BODY_TILES = [132, 144]; // the body across, down and the turn: tiles 132-
 const T_HEAD_H = 144;
 const isApple = (t: number) => t >= T_APPLE && t < T_APPLE + 4;
 const isBody = (t: number) => t >= BODY_TILES[0] && t < BODY_TILES[1];
-const FRAME = COLOR_BLOCKS.frameCycles;
-const SECOND = COLOR_BLOCKS.clockHz;
+const FRAME = COLOR_SNAKE.frameCycles;
+const SECOND = COLOR_SNAKE.clockHz;
 // Frames a cell takes at speed 1 and 2 (STEP_FRAMES)
 const CELL1 = 8 * FRAME;
 const CELL2 = 7 * FRAME;
@@ -180,7 +180,7 @@ function presetChecks(check: BrickContext['check']): void {
   const p = CIRCUIT_PRESETS.find((x) => x.id === COLOR_SNAKE_PRESET_ID);
   check(!!p && p.category === 'processor' && p.timing === 'fast' && !!p.name && p.name !== p.id, 'color snake: no preset');
   const c = rv32iColorSnakeConsole();
-  check(c.components.find((x) => x.id === 'rv_clk')?.state.clockRateHz === COLOR_BLOCKS.clockHz, 'color snake: the clock is not at its own 4.2 kHz');
+  check(c.components.find((x) => x.id === 'rv_clk')?.state.clockRateHz === COLOR_SNAKE.clockHz, 'color snake: the clock is not at its own 6 kHz');
   const ts = c.components.find((x) => x.id === 'rv_tilesprite');
   check(!!ts && getTsConfig(ts).timing === COLOR_BLOCKS.timing, 'color snake: the chip timing');
 }
@@ -329,7 +329,7 @@ export async function colorSnake({ root, check, notes, timed }: BrickContext): P
 // ---------------------------------------------------------------------------------------------------------------
 /**
  * The program the preset opens with (colorSnakeImage.ts) is the sample compiled now; COLOR_SNAKE_IMAGE_UPDATE=1 writes
- * the file anew. The preset then plays from its own ROM at the real pacing: a cell every 8 frames of 105 cycles at
+ * the file anew. The preset then plays from its own ROM at the real pacing: a cell every 8 frames of 150 cycles at
  * speed 1, also while it is steered.
  */
 export async function colorSnakeImage({ root, check, notes, timed }: BrickContext): Promise<void> {

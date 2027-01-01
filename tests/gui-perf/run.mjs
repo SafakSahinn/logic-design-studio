@@ -66,7 +66,7 @@ const GAMES = {
   colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
   // Color Snake on the same console, straight from its preset: A begins a game and is pulsed (the snake runs into a
   // wall and GAME OVER waits for A); the head and the tail glide every frame, so the chip's pictures count by data-frame
-  colorSnake: { file: 'colorSnake.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_snake', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', pulse: 'A' },
+  colorSnake: { file: 'colorSnake.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_snake', sample: null, hz: 6000, videoAttrs: ['data-frame'], press: 'A', pulse: 'A' },
   // Color Bricks on the same console, straight from its preset: A begins a game and is pulsed (it serves each new
   // ball and starts a new game after GAME OVER); the ball moves every frame, so the chip's pictures count by data-frame
   colorBricks: { file: 'colorBricks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_bricks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', pulse: 'A' },
