@@ -29,6 +29,10 @@
 // simulation on the page found it), a change of the outputs ends the machine's slice and the machine waits until the
 // circuit has taken them: on the page, the next simulation of the part (pinsTakenOnPage); during a worker run, the
 // first snapshot whose circuit took the post that carried them (pinLink.ts); at most PIN_WAIT_MS.
+//
+// Sound (profile V's sound output, sound.ts): while a machine of the shown sheet runs and its program has the output
+// on, a timer pumps its frames out at the page's audio clock every SOUND_PUMP_MS (between the slices); the window's
+// Mute and the app's sound switch drop them instead. The timer runs only while some machine runs or still has a pump.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
 import { DATA_FILE_ADDRESS, OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsDataFile, type OsRunnerHost } from '../../soc/osMachine';
 import i18n from '../../i18n';
@@ -41,6 +45,9 @@ import { doomBridge, type BuiltInState } from './builtIn';
 import { hex, t } from './text';
 import { osPinsChanged, osPinsLinked, osPinsSeq, setOsEdgesHandler, setOsPinOutsProvider, setOsSnapshotHandler, type OsPinOuts } from './pinLink';
 import { applyPins, applyPinsOf } from './inputs';
+import { pumpSound, soundPlan, type SoundPump, type SoundState } from './sound';
+
+export { setAppSoundMuted } from './sound';
 
 const CACHE_LIMIT = 16;
 /** The console's screen options: LF starts a new line (as the toolchain's '\n'), Backspace erases */
@@ -49,6 +56,8 @@ const TERM_OPTIONS: TermOptions = { lineEnd: 'lf', bsErase: true, scrollback: 10
 const PENDING_LIMIT = 128 * 1024;
 /** How often the windows and the body hear of console output and status changes */
 const NOTIFY_MS = 50;
+/** How often the sound of the running machines is pumped */
+const SOUND_PUMP_MS = 10;
 
 export interface MachineRuntime {
   /** The map's key: the sheet and the component id (keyOf) */
@@ -80,6 +89,12 @@ export interface MachineRuntime {
   outWired: boolean;
   /** During a worker run: the post (osPinsSeq) of the outputs the machine waits for, 0 none */
   pinsWait: number;
+  /** The window's Mute (not in the circuit file) */
+  soundMuted: boolean;
+  /** The sound being pumped out, null while off */
+  sound: SoundPump | null;
+  /** What the sound does now (the window shows it) */
+  soundState: SoundState;
 }
 
 const runtimes = new Map<string, MachineRuntime>();
@@ -279,8 +294,53 @@ function newRunner(rt: MachineRuntime, s: OsMachinePartState): OsRunner {
   r.onChange = () => {
     rt.version++;
     notifyMachines();
+    soundTimerOn();
   };
   return r;
+}
+
+// ---- sound
+
+let soundTimer: ReturnType<typeof setInterval> | null = null;
+const isRunning = (rt: MachineRuntime) => rt.runner.status === 'running' || rt.runner.status === 'waiting';
+
+/** The sound timer runs while a machine with a sound output runs (or still has a pump to take down) */
+function soundTimerOn(): void {
+  if (soundTimer === null && [...runtimes.values()].some((rt) => rt.machine.audio && isRunning(rt))) soundTimer = setInterval(soundTick, SOUND_PUMP_MS);
+}
+
+function soundTick(): void {
+  let keep = false;
+  for (const rt of runtimes.values()) {
+    const running = rt.sheet === shownSheet && isRunning(rt);
+    const plan = soundPlan(rt.machine, running, rt.soundMuted);
+    rt.sound = pumpSound(rt.machine, rt.sound, plan);
+    // (a program asleep in WFI waiting for room in the FIFO: the half-full interrupt wakes it)
+    if (rt.runner.status === 'waiting' && rt.machine.audio?.irqLevel()) rt.runner.wake();
+    if (plan !== rt.soundState) {
+      rt.soundState = plan;
+      rt.version++;
+      notifyMachines();
+    }
+    keep ||= rt.sound !== null || (rt.machine.audio !== null && isRunning(rt));
+  }
+  if (!keep && soundTimer !== null) {
+    clearInterval(soundTimer);
+    soundTimer = null;
+  }
+}
+
+function dropSound(rt: MachineRuntime): void {
+  rt.sound?.dispose();
+  rt.sound = null;
+  rt.soundState = 'off';
+}
+
+/** The window's Mute */
+export function setMachineMuted(rt: MachineRuntime, muted: boolean): void {
+  rt.soundMuted = muted;
+  rt.version++;
+  notifyMachines();
 }
 
 /** The part's machine, made on first use, brought in line with the part's attributes */
@@ -289,7 +349,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const key = keyOf(comp.id);
   let rt = runtimes.get(key);
   if (!rt) {
-    const holder = { key, sheet: shownSheet, id: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0 } as unknown as MachineRuntime;
+    const holder = { key, sheet: shownSheet, id: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0, soundMuted: false, sound: null, soundState: 'off' } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
     holder.runner = newRunner(holder, s);
     rt = holder;
@@ -300,6 +360,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
     for (const r of before)
       if (runtimes.get(r.key) !== r) {
         r.runner.dispose();
+        dropSound(r);
         // (its outputs are gone)
         pinsChanged();
       }
@@ -319,6 +380,7 @@ function configure(rt: MachineRuntime, comp: CircuitComponentInstance, s: OsMach
   const config = configOf(s);
   if (config !== rt.config) {
     rt.runner.dispose();
+    dropSound(rt);
     rt.config = config;
     rt.machine = build(rt, s);
     rt.runner = newRunner(rt, s);
@@ -465,7 +527,12 @@ export function clearScreen(rt: MachineRuntime): void {
 
 /** Test hook */
 export function resetMachineRuntimeForTests(): void {
-  for (const rt of runtimes.values()) rt.runner.dispose();
+  for (const rt of runtimes.values()) {
+    rt.runner.dispose();
+    dropSound(rt);
+  }
   runtimes.clear();
+  if (soundTimer !== null) clearInterval(soundTimer);
+  soundTimer = null;
   shownSheet = '';
 }

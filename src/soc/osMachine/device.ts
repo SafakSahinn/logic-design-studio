@@ -7,6 +7,7 @@ import type { SocSlave } from '../bus/bus';
 import type { Rv32imClint, Timebase } from '../rv32im/clint';
 import type { Rv32imPlic } from '../rv32im/plic';
 import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
+import type { OsAudio } from './audio';
 import type { OsDisplay } from './display';
 import type { OsKeyboard } from './keyboard';
 
@@ -108,6 +109,8 @@ export interface OsMemoryMap {
   display?: OsDisplay;
   /** The keyboard (profile V, keyboard.ts), in the table too; its line is sampled as any irqLevel() device's */
   keyboard?: OsKeyboard;
+  /** The sound output (profile V, audio.ts), in the table too; its line is sampled as any irqLevel() device's */
+  audio?: OsAudio;
 }
 
 /** A memory map the machine can run (profile T, profile V) */

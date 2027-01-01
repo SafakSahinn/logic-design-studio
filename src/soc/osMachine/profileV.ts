@@ -10,10 +10,12 @@
 // RV32IMA in both modes (bare: M-mode with the A extension; Linux: S and U modes too). On the instruction timebase a
 // long WFI sleep follows the host's clock at the board's 10 MHz (idleHz). The GPIO port (0xF000_2000, PLIC sources
 // 32..63) is the part's GPIO pins. The display (0x3000_0000, display.ts) and the keyboard (0x1000_2000 on PLIC source
-// 12, keyboard.ts) are the OS machine's own (Doom step 1): no device tree node, a bare program finds them by address.
+// 12, keyboard.ts) are the OS machine's own (Doom step 1), as is the sound output (0x1000_3000 on PLIC source 13,
+// audio.ts): no device tree node, a bare program finds them by address.
 import { buildProfileV, PROFILE_V_DEFAULT_CONFIG, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ } from '../profileV';
 import { divisorFor, UART_LCR_DLAB, UART_LSR, UART_REG, type Uart16550 } from '../uart16550/uart16550';
 import type { OsProfile } from './device';
+import { OsAudio } from './audio';
 import { OsDisplay } from './display';
 import { OsKeyboard } from './keyboard';
 
@@ -49,6 +51,7 @@ export const PROFILE_V: OsProfile = {
     uart.setClock(() => ctx.now());
     const display = new OsDisplay('os:display');
     const keyboard = new OsKeyboard('os:keyboard');
+    const audio = new OsAudio('os:audio');
     v.finisher.onFinish = (e) => {
       if (e.kind === 'reset') ctx.reboot();
       else ctx.exit(e.code);
@@ -57,11 +60,12 @@ export const PROFILE_V: OsProfile = {
       timer: v.clint,
       plic: v.plic,
       // the RAM is the machine's: its descriptor (no slave) stays out of the table
-      devices: [...v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])), display, keyboard],
+      devices: [...v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])), display, keyboard, audio],
       resetVector: PROFILE_V_RAM_BASE,
       gpio: v.gpio ?? undefined,
       display,
       keyboard,
+      audio,
       poll() {
         uart.sync();
         // an armed RTC alarm whose time has come

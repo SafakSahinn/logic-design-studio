@@ -4,7 +4,7 @@
 // program needs (soft float, 64-bit division) into build/doom/ (gitignored). Objects are reused while they are newer
 // than their sources, so a second build only relinks (or does nothing).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,14 +110,20 @@ function stale(src, obj, ownNewest) {
 export async function buildElf(src, variant, dgFlags) {
   const clang = findClang();
   const target = ['--target=riscv32-unknown-elf', '-march=rv32im_zicsr_zifencei', '-mabi=ilp32'];
-  const cflags = [...target, '-ffreestanding', '-O2', '-ffunction-sections', '-fdata-sections', '-I', join(here, 'include'), '-DDOOMGENERIC_RESX=320', '-DDOOMGENERIC_RESY=200', '-DCMAP256'];
+  // FEATURE_SOUND: the sound and music modules are i_ldssound.c's (include/SDL_mixer.h is an empty stand-in)
+  const cflags = [...target, '-ffreestanding', '-O2', '-ffunction-sections', '-fdata-sections', '-I', join(here, 'include'), '-DDOOMGENERIC_RESX=320', '-DDOOMGENERIC_RESY=200', '-DCMAP256', '-DFEATURE_SOUND'];
   const objDir = join(work, 'obj');
+  // the shared objects were built with other flags: build them all again (a third-party object is otherwise reused)
+  const stamp = join(work, 'obj-flags.txt');
+  if (existsSync(objDir) && (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== cflags.join(' '))) rmSync(objDir, { recursive: true, force: true });
   mkdirSync(objDir, { recursive: true });
+  writeFileSync(stamp, cflags.join(' '));
   const own = newestOwn();
   const jobs = [
     ...DOOM_SOURCES.map((s) => ({ src: join(src.dg, 'doomgeneric', `${s}.c`), obj: join(objDir, `${s}.o`), flags: ['-w'] })),
     ...RT_SOURCES.map((s) => ({ src: join(src.rt, s), obj: join(objDir, `rt_${s.replace('.c', '')}.o`), flags: ['-w'] })),
     { src: join(here, 'libc.c'), obj: join(objDir, 'libc.o'), flags: ['-Wall', '-Werror'] },
+    { src: join(here, 'i_ldssound.c'), obj: join(objDir, 'i_ldssound.o'), flags: ['-Wall', '-Werror', '-I', join(src.dg, 'doomgeneric')] },
     { src: CRT0, obj: join(objDir, 'crt0.o'), flags: [] },
     { src: join(here, 'dg_lds.c'), obj: join(objDir, `dg_lds_${variant}.o`), flags: ['-Wall', '-Werror', '-I', join(src.dg, 'doomgeneric'), ...dgFlags] },
   ];

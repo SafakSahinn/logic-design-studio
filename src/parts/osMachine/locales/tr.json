@@ -110,6 +110,13 @@
     "hint": "Klavyeye yazmak için ekrana tıklayın",
     "hintFocused": "Tuşlar makinenin klavyesine gidiyor; durmak için ekranın dışına tıklayın"
   },
+  "sound": {
+    "title": "Makinenin ses çıkışı (0x1000_3000, PLIC kaynağı 13): bu makinenin sesini kısmak ya da açmak için tıklayın. Uygulamanın ses düğmesi de kısar",
+    "off": "Ses kapalı",
+    "muted": "Sessiz",
+    "blocked": "Ses: sayfaya tıklayın",
+    "playing": "Ses açık"
+  },
   "editor": {
     "open": "Pencereyi aç",
     "openTitle": "Makinenin penceresi: terminal, program yükleme, çalıştırma denetimleri, yazmaçlar, GDB sunucusu"

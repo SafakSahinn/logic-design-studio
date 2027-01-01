@@ -1,8 +1,9 @@
-# OS makinesi: ses ve makineden uzun yaşayan kayıtlar (tasarım, yapılmadı)
+# OS makinesi: ses ve makineden uzun yaşayan kayıtlar (tasarım; 1. adım yapıldı)
 
 İngilizce sürüm: [os-machine-sound.md](os-machine-sound.md).
 
-Durum: **öneri, kullanıcının onayını bekliyor.** Burada anlatılanların hiçbiri henüz yapılmadı. Belge,
+Durum: **kullanıcı 2027-01-01'de önerildiği gibi onayladı (§7 dahil). 1. adım, ses efektleri, yapıldı** (§3.1 nasıl
+çıktığını ve plandan nerede ayrıldığını anlatıyor); sırada kayıt deposu (§5) ve müzik (§4) var. Belge,
 [os-machine-doom.tr.md](os-machine-doom.tr.md) §5'teki açık işlerden makineden dışarı bir yol isteyen ikisini
 karşılıyor: Doom'un sesi (efektler ve müzik) ile sıfırlamadan ya da uygulamayı kapatmaktan sonra da duran oyun
 kayıtları. İkisi de profil V'de OS makinesinin kendi yeni aygıtları; aygıt ağacında düğümleri yok, ekran ve klavye gibi
@@ -68,6 +69,30 @@ doldukça blokları gönderiyor). Bir kullanıcı hareketinden sonraki ilk `CTRL
 kendiliğinden çalma kuralı: Başlat'a ya da bir tuşa basmak sayılıyor), makine duraklayınca ya da parçası sayfadan
 çıkınca duruyor; makinenin penceresindeki bir Sessiz düğmesine ve ton üretecinin ve sesli uyarıcının da uyduğu
 uygulamanın ses kısmasına uyuyor. GUI testleri `--mute-audio` ile sürüyor.
+
+### 3.1 Yapıldığı gibi (1. adım)
+
+- **Aygıt** (`src/soc/osMachine/audio.ts`, `OsAudio`) tablodaki `0x00`-`0x10` yazmaçlarını taşıyor; `MUSIC_*`
+  yazmaçları müzikle (3. adım) gelecek, o zamana dek 0 okunuyor. Tablonun açık bıraktığı iki ayrıntı: `CTRL.0`
+  kapatılınca sıradaki kareler atılıyor, dolu FIFO'ya yapılan `DATA` yazması da atılıyor. Ana makine kareleri `take`
+  ile alıyor (`OsMachine.takeAudio` ardından kesme hattını yeniden örnekliyor).
+- **11.025 değil 22.050 Hz.** Freedoom'un efektlerinin çoğu 22.050 Hz'lik parçalar (69 `DS*` parçasının 44'ü;
+  22'si 11.025 Hz, birer tanesi 16.000, 17.990 ve 44.100 Hz). Bu yüzden port 22.050 Hz'te karıştırıyor, 11.025 Hz'lik
+  bir parçanın her örneğini iki kez çalıyor. FIFO böylece 186 ms tutuyor.
+- **Oyun döngüsünde değil, kesmede karıştırılıyor.** Plandaki "her oyun tikinde doldur" yetişmedi: 15 MIPS'te bir
+  bölüm karesi 80-200 ms sürüyor, yani bütün FIFO kadar; başsız testte karelerin dörtte biri eksik çıktı. Port
+  (`tests/doom-step0/i_ldssound.c`) artık yarı-dolu kesmesini açıyor (PLIC kaynağı 13, M kipi bağlam 0) ve kesme
+  işleyicisinde FIFO'yu 3.072 kareye kadar karıştırıyor; DMX'in Sound Blaster'ın DMA kesmesinde yaptığı gibi. Oyun ne
+  yaparsa yapsın her 1.024 karede (46 ms) bir kesme geliyor; başsız testte WAD'ın yüklenmesi dahil tek kare eksik
+  değil. Bir efekt oyun istedikten 93-139 ms sonra başlıyor. Oyunun kanallarda yaptığı değişiklikler kesmeler
+  kapalıyken yapılıyor (`libc.c`'nin trap işleyicisi `lds_external_irq`'yu çağırıyor).
+- **Maliyet.** demo1'in 300 karesi: önce kare başına 2.482.623 komut, sesle 2.630.414 (+%6).
+- **Sayfa** (`src/parts/osMachine/sound.ts`; gösterilen sayfanın bir makinesi çalışırken `runtime.ts` her 10 ms'de
+  pompalıyor): tek bir `AudioContext`, çalan her makine için bir `AudioWorkletNode` (işlemcisi bir Blob URL'den
+  yükleniyor ve bağlamın hızına doğrusal olarak yeniden örnekliyor); kareler ses saatinin `LEAD_MS` (80 ms) önünden
+  alınıyor. Pencerenin Ses düğmesi ya da uygulamanın ses düğmesi sesi kısınca, ya da tarayıcı bağlamın başlamasına
+  izin vermeden önce, kareler yine alınıyor (duvar saatiyle) ve atılıyor; program aygıtı her durumda aynı görüyor. Bir
+  takılmadan sonra birikenin en çok 250 ms'si alınıyor.
 
 **Başsız.** Modelde (`src/soc/osMachine/audio.ts`) Web Audio yok: bir ana makine kareleri bir geri çağırmayla alıyor;
 böylece `npm run measure:doom` bir çalışmanın ürettiği kareleri sayıp karışımı denetleyebiliyor (bilinen ses düzeyinde

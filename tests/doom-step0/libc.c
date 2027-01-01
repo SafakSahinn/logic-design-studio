@@ -461,4 +461,11 @@ uint64_t lds_rtc_ns(void) {
 int gettimeofday(struct timeval *tv, void *tz) { (void)tz; uint64_t us = lds_rtc_ns() / 1000; tv->tv_sec = (long)(us / 1000000); tv->tv_usec = (long)(us % 1000000); return 0; }
 unsigned sleep(unsigned s) { (void)s; return 0; }
 int usleep(unsigned us) { (void)us; return 0; }
-void trap_c(unsigned mcause) { printf("trap mcause=%x\n", mcause); _exit(97); }
+/* A machine external interrupt goes to the sound module (i_ldssound.c: the sound output's half-full interrupt through
+ * the PLIC); any other trap ends the program */
+void lds_external_irq(void);
+void trap_c(unsigned mcause) {
+  if (mcause == 0x8000000bu) { lds_external_irq(); return; }
+  printf("trap mcause=%x\n", mcause);
+  _exit(97);
+}

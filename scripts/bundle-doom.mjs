@@ -105,7 +105,7 @@ const SOURCE_README = `Corresponding source of doom.elf (Logic Design Studio, <r
 doomgeneric/    ${DOOMGENERIC.url} at commit ${DOOMGENERIC.commit}, not modified
                 (GPL-2.0-or-later; doomgeneric/LICENSE is the GPL v2 text)
 lds-platform/   the platform layer for the LDS OS machine, profile V: dg_lds.c (display, keyboard, RTC),
-                libc.c + include/ (a small freestanding C library; the WAD is read from RAM at 0x82000000),
+                i_ldssound.c (the sound and music modules), libc.c + include/ (a small freestanding C library; the WAD is read from RAM at 0x82000000),
                 doom.ld (the link script), crt0-v.S (the start file, MIT) and the build scripts
                 build.mjs + bundle-doom.mjs (GPL-3.0-or-later, the Logic Design Studio repository)
 compiler-rt/    LLVM compiler-rt builtins, tag ${COMPILER_RT_TAG}, compiler-rt/lib/builtins, not modified
@@ -115,14 +115,14 @@ Building: in a Logic Design Studio checkout, "npm run bundle:llvm" (copies an in
 "npm run bundle:doom" fetch these same sources and build doom.elf in build/doom-dist/. By hand, with clang:
   clang --target=riscv32-unknown-elf -march=rv32im_zicsr_zifencei -mabi=ilp32 -ffreestanding -O2
         -ffunction-sections -fdata-sections -I lds-platform/include -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200
-        -DCMAP256 -c <each file>   (doomgeneric/doomgeneric/*.c of build.mjs's list and compiler-rt/*.c with -w,
-        lds-platform/dg_lds.c with -I doomgeneric/doomgeneric -DINTERACTIVE -DMAXFRAMES=0)
+        -DCMAP256 -DFEATURE_SOUND -c <each file>   (doomgeneric/doomgeneric/*.c of build.mjs's list and
+        compiler-rt/*.c with -w, lds-platform/i_ldssound.c with -I doomgeneric/doomgeneric, lds-platform/dg_lds.c with -I doomgeneric/doomgeneric -DINTERACTIVE -DMAXFRAMES=0)
   clang --target=riscv32-unknown-elf -march=rv32im_zicsr_zifencei -mabi=ilp32 -nostdlib -fuse-ld=lld
         -Wl,--gc-sections -T lds-platform/doom.ld <objects> -o doom.elf
 `;
 const sourceZip = zip([
   ...dgFiles.map((f) => ({ name: `doomgeneric/${f.name}`, data: f.data })),
-  ...['dg_lds.c', 'libc.c', 'doom.ld', 'build.mjs', 'NOTICE.md'].map((f) => own(join(here, f), `lds-platform/${f}`)),
+  ...['dg_lds.c', 'i_ldssound.c', 'libc.c', 'doom.ld', 'build.mjs', 'NOTICE.md'].map((f) => own(join(here, f), `lds-platform/${f}`)),
   ...walk(join(here, 'include')).map((f) => own(f, `lds-platform/include/${relative(join(here, 'include'), f).replaceAll('\\', '/')}`)),
   own(CRT0, 'lds-platform/crt0-v.S'),
   own(join(root, 'toolchain', 'rv32i', 'LICENSE'), 'lds-platform/crt0-v.LICENSE'),
@@ -145,7 +145,7 @@ doom.elf
     version : commit ${DOOMGENERIC.commit}, not modified
     source  : ${DOOMGENERIC.url}  (and doomgeneric-source.zip next to this folder)
     licence : GPL-2.0-or-later (the file headers), used here under GPL-3.0-or-later; LICENSES/doomgeneric-LICENSE.txt
-  LDS platform layer (dg_lds.c, libc.c, include/, doom.ld)
+  LDS platform layer (dg_lds.c, i_ldssound.c, libc.c, include/, doom.ld)
     source  : https://github.com/SafakSahinn/logic-design-studio, tests/doom-step0 (and doomgeneric-source.zip)
     licence : GPL-3.0-or-later; LICENSES/LDS-LICENSE.txt
   crt0-v.S, the OS machine's start file (toolchain/rv32i)

@@ -11,8 +11,8 @@
 // tests/sbi's S-mode kernel, which ends through SBI SRST with code 0, and the Profile button opens the trace window. Last, with E2's images in build/linux, the real Linux (Image +
 // rootfs.cpio.gz) boots to the BusyBox prompt in the window and answers `uname -a`; then 64 MB from the RAM box, the
 // initramfs cleared and the single-file Image-initramfs boots to the prompt (MemTotal, the year from the RTC). Then, with
-// npm run bundle:doom's build/doom-dist, the preset "OS machine: Doom" runs Doom in the window's display and takes Escape
-// (screenshot os-machine-doom.png, or LDS_DOOM_SHOT). Prints what it saw as JSON; screenshots go to OUT_DIR
+// npm run bundle:doom's build/doom-dist, the preset "OS machine: Doom" runs Doom in the window's display and takes Escape,
+// and its sound plays (the Sound button: frames flow at the audio clock; a click mutes and unmutes it) (screenshot os-machine-doom.png, or LDS_DOOM_SHOT). Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
@@ -410,6 +410,23 @@ try {
     }
     expect('doomEscape', f1.h !== f0.h && p1 >= p0 + 3);
     out.doomSpeed = await ev(`document.querySelector('${DW} [data-os-machine="speed"]')?.textContent`);
+    // the sound (muted by --mute-audio at the output only): the port turned the sound output on, the page plays its
+    // frames at the audio clock; the window's Sound button mutes this machine and unmutes it again
+    const SB = `document.querySelector('${DW} [data-os-machine="sound"]')`;
+    const soundNow = `(()=>{const b=${SB}; return b ? { state: b.dataset.soundState, frames: Number(b.dataset.soundFrames), missing: Number(b.dataset.soundMissing), text: b.textContent } : null})()`;
+    const s0 = await wait(`(()=>{const s=${soundNow}; return s && s.state === 'playing' && s.frames > 0 ? s : null})()`, 10000);
+    await sleep(2000);
+    const s1 = await ev(soundNow);
+    out.doomSound = { s0, s1 };
+    expect('doomSoundPlays', s0?.state === 'playing' && s1?.state === 'playing' && s1.frames - s0.frames > 22050);
+    // (a gap now and then is the machine being slower than the audio clock; most of the frames must be there)
+    expect('doomSoundFed', s1 && s1.missing < s1.frames / 10);
+    await ev(`${SB}.click()`);
+    const muted = await wait(`${SB}?.dataset.soundState === 'muted' ? ${SB}.textContent : null`, 2000);
+    await ev(`${SB}.click()`);
+    const unmuted = await wait(`${SB}?.dataset.soundState === 'playing' ? ${SB}.textContent : null`, 2000);
+    out.doomSoundMute = [muted, unmuted];
+    expect('doomSoundMute', !!muted && !!unmuted);
     await sleep(1500);
     const png = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(process.env.LDS_DOOM_SHOT ?? join(process.env.OUT_DIR, 'os-machine-doom.png'), Buffer.from(png.result.data, 'base64'));

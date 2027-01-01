@@ -69,13 +69,16 @@ numbers; it runs beside the model and is small next to 1.7 M interpreted instruc
 bundled clang and runs on the OS machine. `frames` (default 300) measured frames; `0` the whole demo (about 7 minutes);
 `nodraw` the game logic alone; `keys` a scripted key test on the title screen (Escape, Down, Enter reach the menu);
 `saves` a new game saved to the first slot (F2), walked on and loaded back (F3): the save is written and read back
-whole, and the loaded view is the saved one (os-machine-doom.md §6).
+whole, and the loaded view is the saved one (os-machine-doom.md §6); `sound` a silent title screen, the menu's
+sounds and a shot fired in a new game, which must be the pistol's lump at the game's volume frame for frame (the host
+takes the sound output's frames at the RTC's clock in every mode; os-machine-sound.md §3.1).
 Some of the frames the port presents are saved as PNG in `build/doom/frames/`.
 
 Since step 1 ([os-display-keyboard.md](os-display-keyboard.md)) the port draws on the display (PRESENT), reads the
 keyboard and takes its time from the goldfish RTC; the harness sets the RTC's clock to 15,000 instructions a
 millisecond, so a run stays deterministic. The copy to the display adds about 39,000 instructions a frame (300
-frames of demo1: average 2,443,727 before, 2,482,623 after), about 1.6 %.
+frames of demo1: average 2,443,727 before, 2,482,623 after), about 1.6 %. The sound effects (mixed at 22,050 Hz
+in the sound output's interrupt) bring it to 2,630,414, another 6 %.
 
 ## 6. Verdict
 

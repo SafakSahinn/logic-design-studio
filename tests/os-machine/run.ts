@@ -10,7 +10,8 @@
 //                interrupt (PLIC source 12) taken while in WFI
 // plus the bus (fast RAM / ROM path, the device table, faults), the display and the keyboard at register level
 // (profile V's Doom step 1 devices: ID / palette / pixel widths / PRESENT and the RGBA frame; the FIFO, lost flag,
-// CTRL and hidUsageOf; both routed through the machine), the runner (slices, pause, step, the gate) and the GDB stub on
+// CTRL and hidUsageOf; the sound output's RATE, CTRL, FIFO room, underrun and half-full interrupt; all routed through
+// the machine), the runner (slices, pause, step, the gate) and the GDB stub on
 // the machine (breakpoint, CSR read, continue to the end), and the data file (a file in memory at 0x8200_0000 with its
 // header, bare mode only). Prints SKIP for the C parts without clang.
 import { spawnSync } from 'node:child_process';
@@ -26,6 +27,7 @@ import { DATA_FILE_ADDRESS, DATA_FILE_HEADER, DATA_FILE_MAGIC, OsMachine } from 
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { OS_DISPLAY_BASE, OS_DISPLAY_REG, OsDisplay } from '../../src/soc/osMachine/display';
 import { hidUsageOf, OS_KEYBOARD_BASE, OS_KEYBOARD_IRQ, OsKeyboard } from '../../src/soc/osMachine/keyboard';
+import { OS_AUDIO_BASE, OS_AUDIO_FIFO, OS_AUDIO_IRQ, OsAudio } from '../../src/soc/osMachine/audio';
 import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { osMachineGdbTarget } from '../../src/soc/osMachine/gdbTarget';
 import { GdbStub } from '../../src/gdb/stub';
@@ -251,6 +253,59 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   const badUsage = usages.filter(([c, u]) => hidUsageOf(c) !== u).map(([c, u]) => `${c}: ${hidUsageOf(c).toString(16)} want ${u.toString(16)}`);
   check('keyboard: hidUsageOf (letters, digits, Enter, arrows, modifiers, F-keys, unknown = 0)', badUsage.length === 0, badUsage.join('; '));
 
+  // the sound output
+  const A = OS_AUDIO_BASE;
+  const a = new OsAudio('test:audio');
+  const ard = (o: number, hidden = false, access: 1 | 2 | 3 = WORD_ACCESS) => txOn(a, READ_TRANSACTION, A + o, 0, access, hidden);
+  const awr = (o: number, v: number, access: 1 | 2 | 3 = WORD_ACCESS) => txOn(a, WRITE_TRANSACTION, A + o, v, access);
+  const out = new Uint32Array(OS_AUDIO_FIFO + 8);
+  check('audio: ID "LDSA", RATE 11,025, CTRL 0, STATUS all 4,096 frames free, source 13, no interrupt', ard(0).readData === 0x4c445341 && ard(4).readData === 11025 && ard(8).readData === 0 && ard(0xc).readData === 4096 && a.irqSource === 13 && !a.irqLevel());
+  awr(4, 22050);
+  const r22 = ard(4).readData;
+  awr(4, 1000);
+  const rLow = ard(4).readData;
+  awr(4, 96000);
+  const rHigh = ard(4).readData;
+  awr(4, 11025);
+  check('audio: RATE takes 22,050 and clamps to 8,000 .. 48,000', r22 === 22050 && rLow === 8000 && rHigh === 48000, `${r22} ${rLow} ${rHigh}`);
+  awr(0x10, 0x00020001);
+  awr(0x10, 0xfffe7fff);
+  const offTake = a.take(out, 4);
+  check('audio: DATA queues frames; STATUS counts the room; off, the host takes nothing and no underrun', ard(0xc).readData === 4094 && offTake === 0 && a.pending === 2 && ard(0x10).readData === 0);
+  awr(8, 1);
+  const got = a.take(out, 2);
+  check('audio: on, the host takes the frames in order, as written (left low, right high)', got === 2 && out[0] === 0x00020001 && out[1] === 0xfffe7fff && ard(0xc).readData === 4096, `${got} ${out[0].toString(16)} ${out[1].toString(16)}`);
+  awr(0x10, 5);
+  const short = a.take(out, 3);
+  const stHidden = ard(0xc, true).readData;
+  const st1a = ard(0xc).readData;
+  const st2a = ard(0xc).readData;
+  check('audio: taking more than is queued is an underrun: STATUS bit 16, cleared by the read (not by a hidden one)', short === 1 && out[0] === 5 && stHidden === 0x11000 && st1a === 0x11000 && st2a === 0x1000, `${short} ${stHidden.toString(16)} ${st1a.toString(16)} ${st2a.toString(16)}`);
+  let kept = 0;
+  for (let i = 0; i < OS_AUDIO_FIFO + 5; i++) awr(0x10, i);
+  kept = a.pending;
+  const full0 = ard(0xc).readData;
+  let inOrder = a.take(out, OS_AUDIO_FIFO) === OS_AUDIO_FIFO;
+  for (let i = 0; i < OS_AUDIO_FIFO; i++) inOrder &&= out[i] === i;
+  check('audio: a full FIFO (4,096) drops the rest; the kept frames come out in order', kept === OS_AUDIO_FIFO && full0 === 0 && inOrder && ard(0xc).readData === 0x1000);
+  ard(0xc);
+  for (let i = 0; i < 3000; i++) awr(0x10, i);
+  const noIrqA = a.irqLevel();
+  awr(8, 3);
+  const aboveHalf = a.irqLevel();
+  a.take(out, 3000 - 2048);
+  const atHalf = a.irqLevel();
+  check('audio: CTRL bit 1: the line is high while at most half the FIFO (2,048 frames) is queued', !noIrqA && !aboveHalf && atHalf && ard(8).readData === 3, `${noIrqA} ${aboveHalf} ${atHalf}`);
+  awr(8, 0);
+  check('audio: turning it off drops the queued frames', a.pending === 0 && ard(0xc).readData === 4096 && !a.irqLevel() && ard(8).readData === 0);
+  const aErr = [ard(0, false, BYTE_ACCESS), ard(0xc, false, HALF_WORD_ACCESS), awr(0x10, 1, BYTE_ACCESS)];
+  check('audio: a byte / half-word access is accessTypeNotSupported and queues nothing', aErr.every((t) => t.error === SocBusError.accessTypeNotSupported) && a.pending === 0 && ard(0x20).readData === 0);
+  awr(4, 44100);
+  awr(8, 3);
+  awr(0x10, 1);
+  a.reset();
+  check('audio: reset: RATE 11,025, CTRL 0, the FIFO empty, the counts 0', a.rate === 11025 && ard(8).readData === 0 && a.pending === 0 && a.queued === 0 && a.taken === 0 && !a.irqLevel());
+
   // through the machine: the devices at their profile V addresses, the key events on PLIC source 12
   const m = new OsMachine({ profile: PROFILE_V, ramBytes: 1 << 20 });
   const mtx = (type: number, address: number, data = 0) => {
@@ -269,10 +324,18 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   mtx(WRITE_TRANSACTION, 0x10002008, 1);
   m.keyEvent(0x52, false);
   check('machine V: CTRL on, keyEvent raises PLIC source 12 pending', m.plic.isPending(OS_KEYBOARD_IRQ) && m.keyboard!.irqLevel());
+  const aid = mtx(READ_TRANSACTION, 0x10003000);
+  mtx(WRITE_TRANSACTION, 0x10003008, 1);
+  for (let i = 0; i < 2049; i++) mtx(WRITE_TRANSACTION, 0x10003010, i);
+  mtx(WRITE_TRANSACTION, 0x10003008, 3);
+  const halfIrq = !m.plic.isPending(OS_AUDIO_IRQ);
+  const buf = new Uint32Array(16);
+  const took = m.takeAudio(buf, 1);
+  check('machine V: the sound output at 0x1000_3000 on PLIC source 13; more than half full no request; takeAudio drains it to half and the line raises it', m.audio !== null && aid.readData === 0x4c445341 && aid.responder === 'os:audio' && halfIrq && took === 1 && buf[0] === 0 && m.audio.irqLevel() && m.plic.isPending(OS_AUDIO_IRQ));
   m.reset();
   check('machine V: reset clears the display and the keyboard', m.display!.presents === 0 && m.display!.pixels[0] === 0 && m.keyboard!.pending === 0 && !m.keyboard!.irqLevel());
   const t = new OsMachine({});
-  check('machine T: no display, no keyboard; keyEvent is false', t.display === null && t.keyboard === null && !t.keyEvent(4, true));
+  check('machine T: no display, no keyboard, no sound; keyEvent is false, takeAudio 0', t.display === null && t.keyboard === null && t.audio === null && !t.keyEvent(4, true) && t.takeAudio(new Uint32Array(4)) === 0);
 }
 
 // ---------------------------------------------------------------- 3. the data file (a file in memory, bare mode)

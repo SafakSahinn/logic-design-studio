@@ -4,7 +4,10 @@
 // on every host. Mode "keys": the game without -timedemo; keys typed on the title screen must open and walk the menu.
 // Mode "saves": a new game, saved to the first slot (F2, a name, Enter), walked on, then loaded back (F3): the save
 // file is written in RAM (libc.c) and read back whole, and the loaded view is the saved one, not the walked one.
-// Bundled by run.mjs. usage: node run.mjs <repo> <doom.elf> <wad> <frames dir> [timedemo | keys | saves]
+// In every mode the host takes the sound output's frames at the RTC's clock, as the page's audio output would (an
+// underrun when the port is late). Mode "sound": the title screen is silent, the menu's keys make sounds, and a shot
+// fired in a new game is the pistol's lump (DSPISTOL) mixed at the game's volume, frame for frame.
+// Bundled by run.mjs. usage: node run.mjs <repo> <doom.elf> <wad> <frames dir> [timedemo | keys | saves | sound]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
@@ -16,7 +19,8 @@ import { GoldfishRtc } from '../../src/soc/profileV/goldfishRtc';
 /** The RTC's clock in the headless run: this many instructions make a millisecond (15 MIPS, step 0's nominal speed) */
 const INSTRUCTIONS_PER_MS = 15_000;
 const savesMode = process.argv[6] === 'saves';
-const keysMode = process.argv[6] === 'keys' || savesMode;
+const soundMode = process.argv[6] === 'sound';
+const keysMode = process.argv[6] === 'keys' || savesMode || soundMode;
 const outDir = process.argv[5] ?? '.';
 
 const [, , , elfPath, wadPath] = process.argv;
@@ -90,7 +94,17 @@ const SAVE_SCRIPT: Step[] = [
   // (after the screen wipe the load starts with)
   { at: 12500, shot: 'loaded' },
 ];
-const KEY_SCRIPT: Step[] = savesMode ? SAVE_SCRIPT : [
+// the sound test: the title screen (no effects: silence), the menu opened and walked (its sounds), a new game, then
+// Ctrl (fire) once; the windows are the RTC's milliseconds the checks below read the frames of
+const CTRL = 0xe0;
+const SOUND_SCRIPT: Step[] = [
+  ...press(2600, ESC), ...press(3000, ENTER), ...press(3400, ENTER), ...press(3800, ENTER),
+  { at: 5200, shot: 'game' },
+  ...press(6000, CTRL, 100),
+  { at: 7500, shot: 'fired' },
+];
+const SOUND_WINDOWS = { title: [1000, 2500], menu: [2600, 4400], quiet: [5000, 6000], shot: [6000, 7500] } as const;
+const KEY_SCRIPT: Step[] = soundMode ? SOUND_SCRIPT : savesMode ? SAVE_SCRIPT : [
   { at: 2400, shot: 'title-a' },
   { at: 2500, shot: 'title-b' },
   { at: 2600, key: 0x29, down: true }, { at: 2700, key: 0x29, down: false },
@@ -103,6 +117,51 @@ const KEY_SCRIPT: Step[] = savesMode ? SAVE_SCRIPT : [
 const shots = new Map<string, Uint8ClampedArray>();
 let step = 0;
 
+// the sound output, taken at the RTC's clock from the moment the port turns it on: frames[i] is the frame played at
+// audioStart + i / rate ms (a frame the FIFO did not have is silence, and counted)
+const audio = m.audio;
+if (!audio) throw new Error('profile V has no sound output');
+let audioStart = -1;
+let audioFrames = new Uint32Array(1 << 16);
+let audioLen = 0;
+let audioMissing = 0;
+/** audioLen and audioMissing when the game had shown its first frame (the port's start-up, the WAD read, is over) */
+let firstFrame = -1;
+let missingBefore = 0;
+const takeBuf = new Uint32Array(4096);
+function takeSound(): void {
+  if (!audio!.on) return;
+  if (audioStart < 0) audioStart = simMs();
+  if (firstFrame < 0 && display!.presents > 0) {
+    firstFrame = audioLen;
+    missingBefore = audioMissing;
+  }
+  const want = Math.floor(((simMs() - audioStart) * audio!.rate) / 1000) - audioLen;
+  for (let left = want; left > 0; ) {
+    const ask = Math.min(left, takeBuf.length);
+    const got = m.takeAudio(takeBuf, ask);
+    if (audioLen + ask > audioFrames.length) {
+      const grown = new Uint32Array(audioFrames.length * 2);
+      grown.set(audioFrames);
+      audioFrames = grown;
+    }
+    audioFrames.set(takeBuf.subarray(0, got), audioLen);
+    audioFrames.fill(0, audioLen + got, audioLen + ask);
+    audioMissing += ask - got;
+    audioLen += ask;
+    left -= ask;
+  }
+}
+const frameAt = (ms: number) => Math.max(0, Math.min(audioLen, Math.floor(((ms - audioStart) * audio!.rate) / 1000)));
+const left16 = (f: number) => (f << 16) >> 16;
+const right16 = (f: number) => f >> 16;
+/** The loudest sample (either side) in the frames between two RTC times */
+function peakIn(from: number, to: number): number {
+  let p = 0;
+  for (let i = frameAt(from); i < frameAt(to); i++) p = Math.max(p, Math.abs(left16(audioFrames[i])), Math.abs(right16(audioFrames[i])));
+  return p;
+}
+
 if (m.core.runState !== 'running') m.core.toggleRun();
 const t0 = performance.now();
 let lastReport = t0;
@@ -110,6 +169,7 @@ for (;;) {
   m.updateIrqs();
   const res = m.run(keysMode ? 30000 : 200000);
   n += res.executed;
+  takeSound();
   if (m.exitCode !== null || res.reason === 'halt') break;
   if (keysMode) {
     while (step < KEY_SCRIPT.length && simMs() >= KEY_SCRIPT[step].at) {
@@ -139,7 +199,51 @@ if (timed) {
   const start = nodraw ? at(/^LDS init done at (\d+)/) : at(/^LDS first frame after (\d+)/);
   console.log(`[host] whole demo: ${tics} tics, ${Math.round((n - start) / tics)} instructions per ${nodraw ? 'tic (game logic, no drawing)' : 'frame (one tic + drawing)'}`);
 }
-if (savesMode) {
+console.log(`[host] sound: ${audioLen} frames at ${audio.rate} Hz from ${audioStart < 0 ? '-' : audioStart.toFixed(0)} ms, ${audio.queued} queued by the port, ${audioMissing} missing (underrun)`);
+if (soundMode) {
+  const same = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; return x.every((v, i) => v === y[i]); };
+  // DSPISTOL from the WAD's directory: the samples after DMX's 16 padding bytes, as the port plays them
+  const w = readFileSync(wadPath);
+  let pistol: Uint8Array | null = null;
+  let pistolRate = 0;
+  for (let i = 0, dir = w.readUInt32LE(8); i < w.readUInt32LE(4); i++, dir += 16)
+    if (w.toString('latin1', dir + 8, dir + 16).replace(/\0.*$/s, '') === 'DSPISTOL') {
+      const at = w.readUInt32LE(dir), len = w.readUInt32LE(at + 4);
+      pistol = new Uint8Array(w.buffer, w.byteOffset + at + 8 + 16, len - 32);
+      pistolRate = w.readUInt16LE(at + 2);
+    }
+  if (!pistol) throw new Error('no DSPISTOL in the WAD');
+  // the player's own sound: volume snd_SfxVolume (8 * 8), separation 128, so left 63 and right 64 (i_ldssound.c)
+  const vol = 64, lv = Math.trunc((126 * vol) / 127), rv = Math.trunc((128 * vol) / 127);
+  const start = (() => { for (let i = frameAt(SOUND_WINDOWS.shot[0]); i < frameAt(SOUND_WINDOWS.shot[1]); i++) if (audioFrames[i] !== 0) return i; return -1; })();
+  // the port's resampling: source sample (i * step) >> 16 for output frame i, step = rate / mix rate in 16.16
+  const step = Math.floor((pistolRate * 65536) / audio.rate);
+  const sampleOf = (i: number) => pistol![Math.floor((i * step) / 65536)];
+  const n = Math.min(Math.floor((pistol.length * 65536) / step), 2000);
+  let mismatch = start < 0 ? n : 0;
+  // (the first samples may be 128, silence: line the shot up by the first frame that is not)
+  let skip = 0;
+  while (skip < n && sampleOf(skip) === 128) skip++;
+  if (start >= 0)
+    for (let i = skip; i < n; i++) {
+      const x = sampleOf(i) - 128, f = audioFrames[start + i - skip];
+      if (left16(f) !== (x * lv) >> 1 || right16(f) !== (x * rv) >> 1) mismatch++;
+    }
+  const missingAfter = audioMissing - missingBefore;
+  console.log(`[host] sound frames missing before the first frame ${missingBefore}, after it ${missingAfter} of ${audioLen - firstFrame}`);
+  const peaks = Object.fromEntries(Object.entries(SOUND_WINDOWS).map(([k, [a, b]]) => [k, peakIn(a, b)]));
+  console.log(`[host] sound peaks: ${Object.entries(peaks).map(([k, p]) => `${k} ${p}`).join(', ')}; the shot starts at ${start < 0 ? '-' : ((start / audio.rate) * 1000 + audioStart).toFixed(0)} ms, ${mismatch} of its first ${n - skip} frames unlike DSPISTOL`);
+  const checks: [string, boolean][] = [
+    ['the port turns the sound output on at 22,050 Hz', audioStart >= 0 && audio.rate === 22050],
+    ['the title screen is silent (no effect plays)', audioLen > frameAt(SOUND_WINDOWS.title[1]) - 1 && peaks.title === 0],
+    ['the menu\'s keys make sounds', peaks.menu > 1000],
+    ['the new game starts, quiet before the shot', !same('game', 'fired') && peaks.quiet === 0],
+    ['Ctrl fires: the pistol\'s lump at the game\'s volume (left 63, right 64), frame for frame', start >= 0 && mismatch === 0],
+    ['the port keeps the FIFO filled once the game runs (under 1 % of the frames missing after the first frame)', missingAfter < (audioLen - firstFrame) / 100],
+  ];
+  for (const [what, ok] of checks) console.log(`[host] ${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  process.exitCode = checks.every(([, ok]) => ok) ? 0 : 1;
+} else if (savesMode) {
   const same = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; return x.every((v, i) => v === y[i]); };
   /** Pixels that differ between two shots, above the status bar (the view and the messages) */
   const differ = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; let d = 0; for (let i = 0; i < 320 * 168; i++) if (x[i * 4] !== y[i * 4] || x[i * 4 + 1] !== y[i * 4 + 1] || x[i * 4 + 2] !== y[i * 4 + 2]) d++; return d; };

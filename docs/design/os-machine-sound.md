@@ -1,8 +1,9 @@
-# OS machine: sound, and saves that outlive the machine (design, not built)
+# OS machine: sound, and saves that outlive the machine (design; step 1 built)
 
 Turkish version: [os-machine-sound.tr.md](os-machine-sound.tr.md).
 
-Status: **proposal, waiting for the user's OK.** Nothing here is built yet. It answers the two open items of
+Status: **approved by the user (2027-01-01) as proposed, §7 included. Step 1, the sound effects, is built** (§3.1
+says how it came out and where it differs from the plan); the save store (§5) and the music (§4) are next. It answers the two open items of
 [os-machine-doom.md](os-machine-doom.md) §6 that need a way out of the machine: Doom's sound (effects and music) and
 saved games that survive a reset or closing the app. Both are new devices of the OS machine's own on profile V, with no
 device tree node, found by address as the display and the keyboard are ([os-display-keyboard.md](os-display-keyboard.md)).
@@ -64,6 +65,30 @@ slices fill them). It starts on the first `CTRL.0` write after a user gesture (t
 Start or a key counts), stops when the machine pauses or its part leaves the sheet, and follows a Mute button in the
 machine's window plus the app's sound mute, which the tone generator and the buzzer follow too. GUI tests keep
 `--mute-audio`.
+
+### 3.1 As built (step 1)
+
+- **The device** (`src/soc/osMachine/audio.ts`, `OsAudio`) has the registers `0x00`-`0x10` of the table; the
+  `MUSIC_*` ones come with the music (step 3) and read 0 until then. Two details the table leaves open: turning
+  `CTRL.0` off drops the queued frames, and a `DATA` write into a full FIFO is dropped. The host takes frames with
+  `take` (`OsMachine.takeAudio` samples the interrupt line afterwards).
+- **22,050 Hz, not 11,025.** Freedoom's effects are mostly 22,050 Hz lumps (44 of its 69 `DS*`; 22 at 11,025 Hz,
+  one each at 16,000, 17,990 and 44,100), so the port mixes at 22,050 Hz and plays an 11,025 Hz lump's samples twice.
+  The FIFO then holds 186 ms.
+- **Mixed in the interrupt, not in the game loop.** The plan's top-up once a game tic did not keep up: a frame of a
+  level takes 80-200 ms at 15 MIPS, as long as the whole FIFO, and a quarter of the frames went missing in the
+  headless test. The port (`tests/doom-step0/i_ldssound.c`) now enables the half-full interrupt (PLIC source 13,
+  M-mode context 0) and mixes the FIFO up to 3,072 frames in its handler, as DMX did in the Sound Blaster's DMA
+  interrupt: one interrupt every 1,024 frames (46 ms) whatever the game is doing, and not a frame missing in the
+  headless test, the WAD's loading included. An effect starts 93-139 ms after the game asks for it. The game's own
+  changes to the channels are made with interrupts off (`libc.c`'s trap handler calls `lds_external_irq`).
+- **Cost.** 300 frames of demo1: 2,482,623 instructions a frame before, 2,630,414 with the sound (+6 %).
+- **The page** (`src/parts/osMachine/sound.ts`, pumped by `runtime.ts` every 10 ms while a machine of the shown
+  sheet runs): one `AudioContext`, an `AudioWorkletNode` per playing machine (its processor comes from a Blob URL and
+  resamples linearly to the context's rate), the frames taken `LEAD_MS` (80 ms) ahead of the audio clock. While the
+  window's Sound button or the app's sound switch mutes it, or before the browser lets the context start, the frames
+  are still taken, at the wall clock, and dropped, so the program sees the same device either way. After a stall at
+  most 250 ms of the backlog is taken.
 
 **Headless.** The model (`src/soc/osMachine/audio.ts`) has no Web Audio: a host takes its frames through a callback, so
 `npm run measure:doom` can count the frames a run made and check the mix (a shot's sample at a known volume, silence

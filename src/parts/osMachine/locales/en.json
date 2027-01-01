@@ -110,6 +110,13 @@
     "hint": "Click the screen to type into the keyboard",
     "hintFocused": "Keys go to the machine's keyboard; click outside the screen to stop"
   },
+  "sound": {
+    "title": "The machine's sound output (0x1000_3000, PLIC source 13): click to mute or unmute this machine. The app's sound switch mutes it too",
+    "off": "Sound off",
+    "muted": "Muted",
+    "blocked": "Sound: click the page",
+    "playing": "Sound on"
+  },
   "editor": {
     "open": "Open window",
     "openTitle": "The machine's window: terminal, program loading, run controls, registers, GDB server"

@@ -19,6 +19,7 @@ The device set of the fast core's profile V (`lds-m-profile.md` §7, QEMU `virt`
 | IRQ inputs (the OS machine's IRQ0-7) | - | - | `OsMachine.setIrqInputs` | PLIC sources 24..31 |
 | Display (the OS machine's own, no DT node) | `0x3000_0000` | `0x2_0000` | `OsDisplay` (`src/soc/osMachine/display.ts`) | - |
 | Keyboard (the OS machine's own, no DT node) | `0x1000_2000` | `0x1000` | `OsKeyboard` (`src/soc/osMachine/keyboard.ts`) | PLIC source 12 |
+| Sound output (the OS machine's own, no DT node) | `0x1000_3000` | `0x1000` | `OsAudio` (`src/soc/osMachine/audio.ts`, [os-machine-sound.md](os-machine-sound.md)) | PLIC source 13 (FIFO at most half full) |
 | RAM | `0x8000_0000` | config, at most 64 MB | `FlatRam` (optional) | - |
 
 ## Building the set

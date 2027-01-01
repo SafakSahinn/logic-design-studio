@@ -193,7 +193,7 @@ import {
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
 import { CLOCK_BUTTON_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
-import { setMachineSheet } from '../parts/osMachine/runtime';
+import { setAppSoundMuted, setMachineSheet } from '../parts/osMachine/runtime';
 import {
   getAllSubcircuits,
   deleteCustomSubcircuit,
@@ -862,6 +862,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Audio mute state
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
+  // the OS machines' sound follows the same switch
+  useEffect(() => setAppSoundMuted(isSoundMuted), [isSoundMuted]);
 
   // IC Datasheet Viewer Modal state
   const [showDatasheetModal, setShowDatasheetModal] = useState<boolean>(false);

@@ -4,12 +4,13 @@
 // loading (an ELF file, or the last program the program window compiled), the timebase, the speed, the registers
 // and machine CSRs, and the GDB server. Profile V adds a row for the mode and the RAM, and the Linux mode's boot
 // payload (linuxRow.tsx), and its display and keyboard (displayPanel.tsx: shown above the terminal by the Display
-// toggle, which starts on once the program has drawn something); the Profile button opens the trace / profile window
+// toggle, which starts on once the program has drawn something) and its sound output (the Sound button: the state,
+// and a click mutes or unmutes this machine; sound.ts); the Profile button opens the trace / profile window
 // (src/trace) on the machine's core. Draggable by the title bar, resizable from the bottom-right corner.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, Cpu, Eraser, FileCode2, FileUp, Pause, Play, RotateCcw, SendHorizontal, StepForward, X } from 'lucide-react';
+import { Activity, Cpu, Eraser, FileCode2, FileUp, Pause, Play, RotateCcw, SendHorizontal, StepForward, Volume2, VolumeX, X } from 'lucide-react';
 import { ABI_NAMES, CSR_NAMES, MAX_ELF_FILE_BYTES } from '../../soc';
 import { keyToBytes, textToBytes } from '../../terminal/keys';
 import { LineHtml } from '../../terminal/ui/LineHtml';
@@ -21,7 +22,7 @@ import { DisplayPanel } from './displayPanel';
 import { GdbServerRow } from './gdbRow';
 import { LinuxRow } from './linuxRow';
 import { TIMEBASES, machineName, machineState, type MachineCommand } from './model';
-import { clearScreen, loadElf, machineRuntime, machinesVersion, subscribeMachines, typeInto, type LoadOutcome, type MachineRuntime } from './runtime';
+import { clearScreen, loadElf, machineRuntime, setMachineMuted, machinesVersion, subscribeMachines, typeInto, type LoadOutcome, type MachineRuntime } from './runtime';
 import { NS, hex, statusLine, t, timebaseText } from './text';
 
 const FG = '#d1fae5';
@@ -259,6 +260,21 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
         <button type="button" className={btn} onClick={() => clearScreen(rt)} title={t('window.clearTitle')}>
           <Eraser size={13} />
         </button>
+        {rt.machine.audio && (
+          <button
+            type="button"
+            data-os-machine="sound"
+            data-sound-state={rt.soundState}
+            data-sound-frames={rt.sound?.frames ?? 0}
+            data-sound-missing={rt.sound?.missing ?? 0}
+            className={btn}
+            onClick={() => setMachineMuted(rt, !rt.soundMuted)}
+            title={t('sound.title')}
+          >
+            {rt.soundMuted ? <VolumeX size={13} /> : <Volume2 size={13} className={rt.soundState === 'playing' ? 'text-blue-500' : undefined} />}
+            {rt.soundMuted ? t('sound.muted') : t(`sound.${rt.soundState}`)}
+          </button>
+        )}
         {display && (
           <label className={`inline-flex items-center gap-1 ${sub} cursor-pointer`} title={t('display.toggleTitle')}>
             <input type="checkbox" data-os-machine="display-toggle" checked={showDisplay} onChange={(e) => setDisplayChoice(e.target.checked)} /> {t('display.toggle')}

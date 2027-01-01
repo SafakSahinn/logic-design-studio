@@ -72,4 +72,5 @@ Electron'un hızlandırıcısı da yok; ekran panelinin tuş işleyicisi olaylar
   V'de bir depolama aygıtı ya da istek üzerine bir RAM bölgesini okuyan ana makine): ses aygıtıyla birlikte
   önerildi: [os-machine-sound.tr.md](os-machine-sound.tr.md). Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
   yere gitmiyor: geri okunsalar ayar ayrıştırıcısı C kitaplığında olmayan bir scanf'te dönüp dururdu.
-- Açık: ses yok (öneri: [os-machine-sound.tr.md](os-machine-sound.tr.md)); hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).
+- Açık: efektler ses çıkışından (0x1000_3000) çalıyor, port onları kesmesinde karıştırıyor; müzik hâlâ sessiz (müzik
+  ve makineden uzun yaşayan kayıtlar: [os-machine-sound.tr.md](os-machine-sound.tr.md)); hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).

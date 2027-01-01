@@ -84,8 +84,8 @@ shortcuts see them. Nothing was added in `before-input-event`.
 
 ## 6. Open
 
-- Sound: Doom's sound and music are not driven (no audio device yet). Proposed, with saves that outlive the machine:
-  [os-machine-sound.md](os-machine-sound.md).
+- Sound: the effects play through the sound output (0x1000_3000), mixed by the port in its interrupt; the music is
+  still silent. Music and saves that outlive the machine: [os-machine-sound.md](os-machine-sound.md).
 - The preset does not open the machine's window by itself: a double-click opens it (a preset has no way to name a
   part window to open; that would be a small change in `CircuitPreset` and `openPreset`).
 - Saved games last while the machine runs, not longer. The port's C library (`tests/doom-step0/libc.c`) keeps the

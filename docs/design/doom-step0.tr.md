@@ -71,12 +71,16 @@ ve compiler-rt parçalarını `build/doom/` klasörüne indirir (git yok sayar, 
 Sonra paketteki clang ile derleyip OS makinesinde çalıştırır. `kare` (varsayılan 300) ölçülen kare sayısı; `0` bütün
 demo (yaklaşık 7 dakika); `nodraw` yalnız oyun mantığı; `keys` başlık ekranında betikli tuş denemesi (Escape, Aşağı,
 Enter menüye ulaşıyor); `saves` yeni bir oyun ilk yuvaya kaydediliyor (F2), biraz yürünüp geri yükleniyor (F3): kayıt
-yazılıp tamamen geri okunuyor ve yüklenen görüntü kaydedilen görüntü (os-machine-doom.tr.md §5). Portun gösterdiği karelerin bir kısmı `build/doom/frames/` içine PNG olarak kaydedilir.
+yazılıp tamamen geri okunuyor ve yüklenen görüntü kaydedilen görüntü (os-machine-doom.tr.md §5); `sound` sessiz bir
+başlık ekranı, menünün sesleri ve yeni bir oyunda atılan bir kurşun; kurşunun sesi, oyunun ses düzeyinde tabanca
+parçasıyla kare kare aynı olmalı (ana makine her kipte ses çıkışının karelerini RTC'nin saatiyle alıyor;
+os-machine-sound.tr.md §3.1). Portun gösterdiği karelerin bir kısmı `build/doom/frames/` içine PNG olarak kaydedilir.
 
 Adım 1'den beri ([os-display-keyboard.tr.md](os-display-keyboard.tr.md)) port ekrana çiziyor (PRESENT), klavyeyi
 okuyor ve zamanı goldfish RTC'den alıyor; ölçüm düzeneği RTC'nin saatini milisaniyede 15.000 komuta bağlıyor, böylece
 çalıştırma tekrarlanabilir kalıyor. Ekrana kopya kare başına yaklaşık 39.000 komut ekliyor (demo1'in 300 karesi: önce
-ortalama 2.443.727, sonra 2.482.623), yaklaşık %1,6.
+ortalama 2.443.727, sonra 2.482.623), yaklaşık %1,6. Ses efektleri (ses çıkışının kesmesinde 22.050 Hz'te
+karıştırılıyor) bunu 2.630.414'e çıkarıyor, %6 daha.
 
 ## 6. Karar önerisi
 

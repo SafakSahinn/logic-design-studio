@@ -41,6 +41,7 @@ import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
 import { Uart16550 } from '../uart16550/uart16550';
 import type { ProgramImage } from '../program';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
+import type { OsAudio } from './audio';
 import type { OsDisplay } from './display';
 import type { OsKeyboard } from './keyboard';
 import { PROFILE_T } from './profileT';
@@ -127,6 +128,8 @@ export class OsMachine implements OsMachineContext {
   readonly display: OsDisplay | null;
   /** The keyboard (profile V), null when the profile has none */
   readonly keyboard: OsKeyboard | null;
+  /** The sound output (profile V), null when the profile has none */
+  readonly audio: OsAudio | null;
   /** Called when the GPIO port's outputs change (gpio.outputs()) */
   onPinsChange: (() => void) | null = null;
   /** A change of the GPIO port's outputs by the program ends the run batch after its instruction */
@@ -196,6 +199,7 @@ export class OsMachine implements OsMachineContext {
     this.gpio = map.gpio ?? null;
     this.display = map.display ?? null;
     this.keyboard = map.keyboard ?? null;
+    this.audio = map.audio ?? null;
     if (this.gpio)
       this.gpio.onOutputs = () => {
         // (the core stops after this instruction, as exit() does; run() makes it run on)
@@ -426,6 +430,18 @@ export class OsMachine implements OsMachineContext {
     const ok = this.keyboard?.press(usage, down) ?? false;
     this.updateIrqs();
     return ok;
+  }
+
+  /**
+   * The host plays up to `max` sound frames (audio.ts take: into `out`, oldest first); the interrupt line follows
+   * the FIFO's new level. Returns the frames taken (0: no sound output, or it is off)
+   */
+  takeAudio(out: Uint32Array, max = out.length): number {
+    const a = this.audio;
+    if (!a) return 0;
+    const n = a.take(out, max);
+    this.updateIrqs();
+    return n;
   }
 
   // ---- timebase
