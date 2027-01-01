@@ -83,11 +83,14 @@ try {
 
   // The top bar's tools: every one but K-Map on the ribbon by default, all of them in the Tools menu
   out.ribbonDefault = await ribbonTools();
-  expect('ribbonDefaultNoKmap', out.ribbonDefault === 'truthTable,synth,scope,fsm,testbench,hex,hdl,stats,pack,datasheets');
+  expect('ribbonDefaultNoKmap', out.ribbonDefault === 'truthTable,synth,scope,fsm,testbench,hex,hdl,stats,rv32iProgram,ownIsa,rv32iDebug,terminal,mediaConvert,fpga,presets,pack,datasheets,numberConverter');
+  // The row wraps instead of cutting buttons off: every button inside the row, none clipped
+  out.ribbonClipped = await ev(`(()=>{const row=document.querySelector('[data-ribbon-tools]').getBoundingClientRect(); return [...document.querySelectorAll('[data-ribbon-tool]')].filter((b)=>{const r=b.getBoundingClientRect(); return r.width===0||r.right>row.right+1||r.left<row.left-1||r.bottom>row.bottom+1||b.scrollWidth>b.clientWidth+1}).map((b)=>b.dataset.ribbonTool).join(',')})()`);
+  expect('ribbonNothingClipped', out.ribbonClipped === '');
   await clipShot('ribbon-default.png', '[data-ribbon-tools]');
   await ev(`${toolsMenu}?.click()`);
   await sleep(200);
-  const menuHooks = ['kmap', 'fsm', 'testbench', 'hex-editor', 'datasheets'];
+  const menuHooks = ['kmap', 'fsm', 'testbench', 'hex-editor', 'datasheets', 'number-converter', 'rv32i-program', 'own-isa', 'media-convert', 'terminal', 'rv32i-debug', 'fpga'];
   out.toolsMenuMissing = await ev(`${JSON.stringify(menuHooks)}.filter(h=>!document.querySelector('[data-'+h+'-open-menu]')).join(',')`);
   expect('toolsMenuHasRibbonTools', out.toolsMenuMissing === '');
   await click('[data-kmap-open-menu]');
@@ -122,7 +125,7 @@ try {
   await click('[data-preferences-ribbon-tool="kmap"] input');
   await sleep(200);
   out.ribbonWithKmap = await ribbonTools();
-  expect('kmapBackOnRibbon', out.ribbonWithKmap.endsWith('datasheets,kmap') && JSON.parse((await state()).prefs ?? '{}').ribbonHidden?.length === 0);
+  expect('kmapBackOnRibbon', out.ribbonWithKmap.endsWith('datasheets,numberConverter,kmap') && JSON.parse((await state()).prefs ?? '{}').ribbonHidden?.length === 0);
   await clipShot('settings-ribbon-tools.png', '[data-preferences="dialog"]');
   await click('[data-preferences-ribbon-tool="hex"] input');
   await sleep(200);

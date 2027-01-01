@@ -49,9 +49,10 @@
   },
   "toolbar": {
     "tools": "Top bar tools",
-    "toolsHint": "The tool buttons on the lower row of the top bar. A hidden tool stays in the Tools menu.",
+    "toolsHint": "The tool buttons on the lower row of the top bar; when they do not fit in one line the row wraps onto a second one. A hidden tool stays in the Tools menu.",
     "analysis": "Analysis",
-    "library": "IC library",
+    "processor": "Processor and system",
+    "library": "Library and helpers",
     "restore": "Restore default"
   }
 }

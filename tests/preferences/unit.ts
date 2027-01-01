@@ -3,7 +3,9 @@
 // hiding one tool, and the ribbon registry's texts in both languages. usage: npm run test:preferences-unit
 import i18n from '../../src/i18n';
 import { tc } from '../../src/components/canvasText';
-import { RIBBON_TOOLS } from '../../src/components/ribbonTools';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { RIBBON_TOOLS, RIBBON_TOOL_GROUPS } from '../../src/components/ribbonTools';
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_RIBBON_HIDDEN,
@@ -70,7 +72,23 @@ expect('restore default', hidden() === DEFAULT_RIBBON_HIDDEN);
 
 // The registry: one entry per id, in the same order, a group each, texts in both languages
 expect('registry order = id order', same(RIBBON_TOOLS.map((t) => t.id), RIBBON_TOOL_IDS));
-expect('groups: analysis first, then library', RIBBON_TOOLS.findIndex((t) => t.group === 'library') === RIBBON_TOOLS.filter((t) => t.group === 'analysis').length);
+const groupRuns = RIBBON_TOOLS.map((t) => t.group).filter((g, i, all) => i === 0 || all[i - 1] !== g);
+expect('groups: one run each, in RIBBON_TOOL_GROUPS order', same(groupRuns, RIBBON_TOOL_GROUPS), groupRuns);
+expect('one action per tool', new Set(RIBBON_TOOLS.map((t) => t.action)).size === RIBBON_TOOLS.length);
+
+// The Tools menu and the ribbon share their handlers: every menu item calls a ribbon action, and every menu item
+// has a ribbon tool (and every ribbon tool a menu item), so any tool of the menu can be put on the ribbon
+const simulator = readFileSync(join(process.cwd(), 'src/components/CircuitSimulator.tsx'), 'utf8');
+const menuStart = simulator.indexOf("{activeDesktopMenu === 'tools' && (");
+const menuEnd = simulator.indexOf("activeDesktopMenu === 'view'", menuStart);
+expect('Tools menu found', menuStart > 0 && menuEnd > menuStart, { menuStart, menuEnd });
+const menu = simulator.slice(menuStart, menuEnd);
+const menuButtons = menu.split('setActiveDesktopMenu(null)').length - 1; // each item closes the menu
+const menuActions = [...menu.matchAll(/ribbonActions\.current\.(\w+)\(\)/g)].map((m) => m[1]);
+expect('every Tools menu item calls one ribbon action', menuButtons > 0 && menuActions.length === menuButtons, { menuButtons, menuActions });
+const ribbonActions = RIBBON_TOOLS.map((t) => t.action as string);
+expect('every Tools menu item has a ribbon tool', menuActions.every((a) => ribbonActions.includes(a)), menuActions.filter((a) => !ribbonActions.includes(a)));
+expect('every ribbon tool is in the Tools menu', ribbonActions.every((a) => menuActions.includes(a)), ribbonActions.filter((a) => !menuActions.includes(a)));
 for (const lang of ['en', 'tr']) {
   await i18n.changeLanguage(lang);
   for (const tool of RIBBON_TOOLS) {

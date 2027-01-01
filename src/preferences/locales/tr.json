@@ -49,9 +49,10 @@
   },
   "toolbar": {
     "tools": "Üst şerit araçları",
-    "toolsHint": "Üst şeridin alt sırasındaki araç düğmeleri. Gizlenen bir araç Araçlar menüsünde kalır.",
+    "toolsHint": "Üst şeridin alt sırasındaki araç düğmeleri; tek satıra sığmazlarsa ikinci satıra geçerler. Gizlenen bir araç Araçlar menüsünde kalır.",
     "analysis": "Analiz",
-    "library": "Entegre kütüphanesi",
+    "processor": "İşlemci ve sistem",
+    "library": "Kütüphane ve yardımcılar",
     "restore": "Varsayılana dön"
   }
 }

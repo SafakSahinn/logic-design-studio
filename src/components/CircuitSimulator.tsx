@@ -6639,7 +6639,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               }`}>
                 <button
                   onClick={() => {
-                    setShowPresetsModal(true);
+                    ribbonActions.current.openPresets();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6653,7 +6653,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-kmap-open-menu
                   onClick={() => {
-                    setShowKMapModal(true);
+                    ribbonActions.current.openKMap();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6666,7 +6666,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-number-converter-open-menu
                   onClick={() => {
-                    setShowNumberConverterModal(true);
+                    ribbonActions.current.openNumberConverter();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6678,7 +6678,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 <button
                   onClick={() => {
-                    setShowTruthTable(true);
+                    ribbonActions.current.openTruthTable();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6690,7 +6690,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 <button
                   onClick={() => {
-                    setShowWaveform((p) => !p);
+                    ribbonActions.current.toggleWaveform();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6741,8 +6741,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 <button
                   onClick={() => {
-                    setHdlActiveTab('verilog');
-                    setShowHdlModal(true);
+                    ribbonActions.current.openHdl();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6755,7 +6754,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-rv32i-program-open-menu
                   onClick={() => {
-                    setShowRv32iProgram(true);
+                    ribbonActions.current.openRv32iProgram();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6768,7 +6767,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-own-isa-open-menu
                   onClick={() => {
-                    setShowOwnIsa(true);
+                    ribbonActions.current.openOwnIsa();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6781,7 +6780,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-media-convert-open-menu
                   onClick={() => {
-                    setShowMediaConvert(true);
+                    ribbonActions.current.openMediaConvert();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6794,7 +6793,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-terminal-open-menu
                   onClick={() => {
-                    if (!openTerminalFor(components, selectedCompIds)) showToast(tTerminal('noTarget'));
+                    ribbonActions.current.openTerminal();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6807,7 +6806,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-rv32i-debug-open-menu
                   onClick={() => {
-                    setShowRv32iDebug(true);
+                    ribbonActions.current.openRv32iDebug();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6820,7 +6819,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-fpga-open-menu
                   onClick={() => {
-                    setShowFpgaDialog(true);
+                    ribbonActions.current.openFpga();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6832,7 +6831,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 <button
                   onClick={() => {
-                    setShowSynthesizer(true);
+                    ribbonActions.current.openSynthesizer();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6844,7 +6843,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 <button
                   onClick={() => {
-                    setShowSubcircuitModal(true);
+                    ribbonActions.current.openPack();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -6870,7 +6869,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   data-stats-open-menu
                   onClick={() => {
-                    handleOpenStatsModal();
+                    ribbonActions.current.openStats();
                     setActiveDesktopMenu(null);
                   }}
                   className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
@@ -7156,6 +7155,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     openPack: () => setShowSubcircuitModal(true),
     openDatasheets: () => setShowDatasheetModal(true),
     openKMap: () => setShowKMapModal(true),
+    openRv32iProgram: () => setShowRv32iProgram(true),
+    openOwnIsa: () => setShowOwnIsa(true),
+    openRv32iDebug: () => setShowRv32iDebug(true),
+    openTerminal: () => {
+      if (!openTerminalFor(components, selectedCompIds)) showToast(tTerminal('noTarget'));
+    },
+    openMediaConvert: () => setShowMediaConvert(true),
+    openFpga: () => setShowFpgaDialog(true),
+    openPresets: () => setShowPresetsModal(true),
+    openNumberConverter: () => setShowNumberConverterModal(true),
   };
   const renderDesktopRibbon = () => (
     <DesktopRibbon

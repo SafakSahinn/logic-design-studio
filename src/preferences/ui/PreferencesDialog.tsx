@@ -9,7 +9,7 @@ import { Check, Gauge, Monitor, PanelTop, RotateCcw, Settings, X, type LucideIco
 import { SUPPORTED_LANGUAGES, currentLanguage, setLanguage } from '../../i18n';
 import { ToolboxIconInStyle } from '../../components/icons/toolboxIcons';
 import { tc } from '../../components/canvasText';
-import { RIBBON_TOOLS, type RibbonToolGroup } from '../../components/ribbonTools';
+import { RIBBON_TOOLS, RIBBON_TOOL_GROUPS } from '../../components/ribbonTools';
 import {
   DEFAULT_RIBBON_HIDDEN,
   PREFERENCES_NAMESPACE,
@@ -224,8 +224,6 @@ function DisplaySection({ dark, onThemeChange, gridMode, onGridModeChange, toolb
   );
 }
 
-const RIBBON_GROUPS: RibbonToolGroup[] = ['analysis', 'library'];
-
 /** Which tools the top bar's lower row shows: a checkbox per tool, in the ribbon's order and groups */
 function ToolbarSection({ dark }: { dark: boolean }) {
   const { t } = useTranslation(PREFERENCES_NAMESPACE);
@@ -250,7 +248,7 @@ function ToolbarSection({ dark }: { dark: boolean }) {
           {t('toolbar.restore')}
         </button>
       </div>
-      {RIBBON_GROUPS.map((group) => (
+      {RIBBON_TOOL_GROUPS.map((group) => (
         <div key={group} className="flex flex-col gap-1.5">
           <div className={`text-[10px] uppercase font-bold tracking-wider ${c.sub}`}>{t(`toolbar.${group}`)}</div>
           <div className="grid grid-cols-2 gap-1.5">

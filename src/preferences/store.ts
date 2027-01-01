@@ -8,7 +8,14 @@ export type ToolboxIconStyle = 'line' | 'glossy';
 export const TOOLBOX_ICON_STYLES: readonly ToolboxIconStyle[] = ['line', 'glossy'];
 
 /** The tools the desktop ribbon's lower row can show, in the ribbon's order (the buttons: components/ribbonTools.ts) */
-export const RIBBON_TOOL_IDS = ['truthTable', 'synth', 'scope', 'fsm', 'testbench', 'hex', 'hdl', 'stats', 'pack', 'datasheets', 'kmap'] as const;
+export const RIBBON_TOOL_IDS = [
+  // Analysis
+  'truthTable', 'synth', 'scope', 'fsm', 'testbench', 'hex', 'hdl', 'stats',
+  // Processor and system
+  'rv32iProgram', 'ownIsa', 'rv32iDebug', 'terminal', 'mediaConvert', 'fpga',
+  // Library and helpers
+  'presets', 'pack', 'datasheets', 'numberConverter', 'kmap',
+] as const;
 export type RibbonToolId = (typeof RIBBON_TOOL_IDS)[number];
 /** Hidden by default: the K-Map solver, which sits in the Tools menu. The hidden ones are stored, not the shown
  * ones, so a tool added to the ribbon later shows for everyone until they hide it */

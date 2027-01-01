@@ -5,21 +5,31 @@ import {
   Activity,
   BarChart3,
   Binary,
+  Bug,
   Calculator,
+  CircuitBoard,
+  Code2,
+  Cpu,
   FileCode,
   FileText,
   FlaskConical,
+  Hash,
+  Image as ImageIcon,
   Package,
   Sparkles,
+  SquareTerminal,
   Table,
   Workflow,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { RIBBON_TOOL_IDS, type RibbonToolId } from '../preferences/store';
 import type { DesktopRibbonActions } from './DesktopRibbon';
 
-/** The row's two groups: the analysis tools on the left, the IC library tools on the right */
-export type RibbonToolGroup = 'analysis' | 'library';
+/** The row's groups, in its order: the analysis tools, the processor and system tools, then (on the right) the
+ * library tools and helpers */
+export type RibbonToolGroup = 'analysis' | 'processor' | 'library';
+export const RIBBON_TOOL_GROUPS: readonly RibbonToolGroup[] = ['analysis', 'processor', 'library'];
 
 export interface RibbonTool {
   id: RibbonToolId;
@@ -36,7 +46,8 @@ export interface RibbonTool {
   colors: (dark: boolean, active: boolean) => string;
   /** Layout classes, when not the row's usual ones */
   base?: string;
-  /** A thin divider before the button (when a shown button of its group comes before it) */
+  /** A thin divider before the button (when a shown button of its group comes before it): the helpers of the
+   * library group */
   divider?: boolean;
   /** A pulsing dot after the label (the oscilloscope) */
   pulse?: boolean;
@@ -148,6 +159,90 @@ const TOOLS: Record<RibbonToolId, Omit<RibbonTool, 'id'>> = {
       'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80',
     ),
   },
+  rv32iProgram: {
+    group: 'processor',
+    icon: Code2,
+    iconClass: 'w-3.5 h-3.5 text-blue-400',
+    labelKey: 'toolbar.rv32iProgram',
+    tipKey: 'toolbar.rv32iProgramTip',
+    action: 'openRv32iProgram',
+    colors: tinted(
+      'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60',
+      'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80',
+    ),
+  },
+  ownIsa: {
+    group: 'processor',
+    icon: Cpu,
+    iconClass: 'w-3.5 h-3.5 text-violet-400',
+    labelKey: 'toolbar.ownIsa',
+    tipKey: 'toolbar.ownIsaTip',
+    action: 'openOwnIsa',
+    colors: tinted(
+      'bg-violet-950/60 hover:bg-violet-900/80 text-violet-300 border-violet-800/60',
+      'bg-violet-50/80 hover:bg-violet-100 text-violet-700 border-violet-200/80',
+    ),
+  },
+  rv32iDebug: {
+    group: 'processor',
+    icon: Bug,
+    iconClass: 'w-3.5 h-3.5 text-rose-400',
+    labelKey: 'toolbar.rv32iDebug',
+    tipKey: 'toolbar.rv32iDebugTip',
+    action: 'openRv32iDebug',
+    colors: tinted(
+      'bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border-rose-800/60',
+      'bg-rose-50/80 hover:bg-rose-100 text-rose-700 border-rose-200/80',
+    ),
+  },
+  terminal: {
+    group: 'processor',
+    icon: SquareTerminal,
+    iconClass: 'w-3.5 h-3.5 text-emerald-500',
+    labelKey: 'toolbar.terminal',
+    tipKey: 'toolbar.terminalTip',
+    action: 'openTerminal',
+    colors: tinted(
+      'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700',
+      'bg-white hover:bg-slate-100 text-slate-700 border-slate-200',
+    ),
+  },
+  mediaConvert: {
+    group: 'processor',
+    icon: ImageIcon,
+    iconClass: 'w-3.5 h-3.5 text-fuchsia-400',
+    labelKey: 'toolbar.mediaConvert',
+    tipKey: 'toolbar.mediaConvertTip',
+    action: 'openMediaConvert',
+    colors: tinted(
+      'bg-fuchsia-950/60 hover:bg-fuchsia-900/80 text-fuchsia-300 border-fuchsia-800/60',
+      'bg-fuchsia-50/80 hover:bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200/80',
+    ),
+  },
+  fpga: {
+    group: 'processor',
+    icon: CircuitBoard,
+    iconClass: 'w-3.5 h-3.5 text-teal-400',
+    labelKey: 'toolbar.fpga',
+    tipKey: 'toolbar.fpgaTip',
+    action: 'openFpga',
+    colors: tinted(
+      'bg-teal-950/60 hover:bg-teal-900/80 text-teal-300 border-teal-800/60',
+      'bg-teal-50/80 hover:bg-teal-100 text-teal-800 border-teal-200/80',
+    ),
+  },
+  presets: {
+    group: 'library',
+    icon: Zap,
+    iconClass: 'w-3.5 h-3.5 text-amber-500 fill-amber-500',
+    labelKey: 'toolbar.presets',
+    tipKey: 'toolbar.presetsTip',
+    action: 'openPresets',
+    colors: tinted(
+      'bg-yellow-950/60 hover:bg-yellow-900/80 text-yellow-300 border-yellow-800/60',
+      'bg-yellow-50/80 hover:bg-yellow-100 text-yellow-800 border-yellow-200/80',
+    ),
+  },
   pack: {
     group: 'library',
     icon: Package,
@@ -171,6 +266,19 @@ const TOOLS: Record<RibbonToolId, Omit<RibbonTool, 'id'>> = {
       'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700',
       'bg-white hover:bg-slate-100 text-slate-700 border-slate-200',
     ),
+  },
+  numberConverter: {
+    group: 'library',
+    icon: Hash,
+    iconClass: 'w-3.5 h-3.5 text-green-500',
+    labelKey: 'toolbar.numberConverter',
+    tipKey: 'toolbar.numberConverterTip',
+    action: 'openNumberConverter',
+    colors: tinted(
+      'bg-green-950/60 hover:bg-green-900/80 text-green-300 border-green-800/60',
+      'bg-green-50/80 hover:bg-green-100 text-green-800 border-green-200/80',
+    ),
+    divider: true,
   },
   kmap: {
     group: 'library',

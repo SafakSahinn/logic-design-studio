@@ -23,7 +23,7 @@ import { CLOCK_BUTTON_RATES, formatHz } from '../parts/clock/model';
 import { tc } from './canvasText';
 import { ClockRateSelect } from './ClockRateSelect';
 import { usePreference } from '../preferences/store';
-import { RIBBON_TOOLS, RIBBON_TOOL_BASE, type RibbonToolGroup } from './ribbonTools';
+import { RIBBON_TOOLS, RIBBON_TOOL_BASE, RIBBON_TOOL_GROUPS, type RibbonToolGroup } from './ribbonTools';
 
 /** What the ribbon's buttons do (the simulator's current handlers) */
 export interface DesktopRibbonActions {
@@ -50,6 +50,14 @@ export interface DesktopRibbonActions {
   openPack: () => void;
   openDatasheets: () => void;
   openKMap: () => void;
+  openRv32iProgram: () => void;
+  openOwnIsa: () => void;
+  openRv32iDebug: () => void;
+  openTerminal: () => void;
+  openMediaConvert: () => void;
+  openFpga: () => void;
+  openPresets: () => void;
+  openNumberConverter: () => void;
 }
 
 export interface DesktopRibbonProps {
@@ -69,14 +77,16 @@ export interface DesktopRibbonProps {
 export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, clockHz, clockCustomRequest, canUndo, canRedo, showWaveform, actions }: DesktopRibbonProps) {
   const hidden = usePreference('ribbonHidden');
   const shownTools = RIBBON_TOOLS.filter((tool) => !hidden.includes(tool.id));
+  const divider = (key: string) => <div key={key} className={`w-[1px] h-4 mx-0.5 shrink-0 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />;
+  // One group's buttons; a divider opens a run of divider-marked tools (the library's helpers) after other buttons
   const renderGroup = (group: RibbonToolGroup) =>
     shownTools
       .filter((tool) => tool.group === group)
-      .map((tool, i) => {
+      .map((tool, i, list) => {
         const Icon = tool.icon;
         return (
           <Fragment key={tool.id}>
-            {tool.divider && i > 0 && <div className={`w-[1px] h-4 mx-0.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />}
+            {tool.divider && i > 0 && !list[i - 1].divider && divider(`${tool.id}-divider`)}
             <button
               data-ribbon-tool={tool.id}
               onClick={() => actions.current[tool.action]()}
@@ -90,6 +100,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           </Fragment>
         );
       });
+  const shownGroups = RIBBON_TOOL_GROUPS.filter((group) => shownTools.some((tool) => tool.group === group));
   return (
     <div className={`flex flex-col select-none transition-colors shrink-0 ${
       isDark ? 'bg-[#0D1322] text-slate-300' : 'bg-white text-slate-700'
@@ -287,18 +298,32 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
         </div>
       </div>
 
-      {/* Tier 2: the analysis tools (left) and the IC library tools (right), the ones the ribbonHidden preference does not hide */}
+      {/* Tier 2: the tools the ribbonHidden preference does not hide, in one row that wraps onto more lines when it
+          does not fit: the analysis and processor groups from the left, the library group on the right */}
       {shownTools.length > 0 && (
-        <div data-ribbon-tools className={`h-9 border-b flex items-center justify-between px-3 text-xs ${
+        <div data-ribbon-tools className={`min-h-9 py-[5px] border-b flex flex-wrap items-center gap-x-1 gap-y-1 2xl:gap-x-1.5 px-3 text-xs ${
           isDark ? 'bg-[#090E1A] border-slate-800' : 'bg-slate-50 border-slate-200'
         }`}>
-          <div className="flex items-center gap-1 2xl:gap-1.5 min-w-0 overflow-hidden">
+          {shownGroups[0] === 'analysis' && (
             <span className="hidden 2xl:inline text-[10px] whitespace-nowrap uppercase font-bold tracking-wider text-slate-400 mr-1">
               {tc('toolbar.analysisSuite')}
             </span>
-            {renderGroup('analysis')}
-          </div>
-          <div className="flex items-center gap-1 2xl:gap-1.5 shrink-0 ml-1">{renderGroup('library')}</div>
+          )}
+          {shownGroups.map((group, i) => (
+            <Fragment key={group}>
+              {group === 'library' ? (
+                // The library tools stay together at the right end of the line they fit on
+                <div data-ribbon-group={group} className="ml-auto flex items-center gap-1 2xl:gap-1.5 shrink-0">
+                  {renderGroup(group)}
+                </div>
+              ) : (
+                <>
+                  {i > 0 && divider(`${group}-divider`)}
+                  {renderGroup(group)}
+                </>
+              )}
+            </Fragment>
+          ))}
         </div>
       )}
     </div>
