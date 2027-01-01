@@ -11,4 +11,6 @@ export type { OsRunnerHost, OsRunnerOptions, OsRunStatus } from './runner';
 export type { OsDevice, OsRegion, OsMachineContext, OsMemoryMap, OsProfile } from './device';
 export { PROFILE_T, PROFILE_T_UART_IRQ, PROFILE_T_PLIC_SOURCES, LdsUart, UART_RXAV, UART_TXRDY } from './profileT';
 export { PROFILE_V } from './profileV';
+export { OsDisplay, OS_DISPLAY_BASE, OS_DISPLAY_SIZE, OS_DISPLAY_WIDTH, OS_DISPLAY_HEIGHT, OS_DISPLAY_ID, OS_DISPLAY_REG } from './display';
+export { OsKeyboard, OS_KEYBOARD_BASE, OS_KEYBOARD_SIZE, OS_KEYBOARD_IRQ, OS_KEYBOARD_FIFO, OS_KEYBOARD_REG, OS_KEYBOARD_VALID, OS_KEYBOARD_DOWN, OS_KEYBOARD_LOST, hidUsageOf } from './keyboard';
 export { osMachineGdbTarget, osMachineFreeRun, osMachineDebugTranslate } from './gdbTarget';

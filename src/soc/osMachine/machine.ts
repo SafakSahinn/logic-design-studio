@@ -33,6 +33,8 @@ import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
 import { Uart16550 } from '../uart16550/uart16550';
 import type { ProgramImage } from '../program';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
+import type { OsDisplay } from './display';
+import type { OsKeyboard } from './keyboard';
 import { PROFILE_T } from './profileT';
 import { BuiltinSbi } from './sbi';
 import { LINUX_DEFAULT_BOOTARGS, isElf, linuxBootLayout, linuxImageProgram, parseLinuxImage, type LinuxBootLayout, type LinuxImageError } from './linuxBoot';
@@ -100,6 +102,10 @@ export class OsMachine implements OsMachineContext {
   readonly sbi: BuiltinSbi | null;
   /** The GPIO port of the part's pins (null: the profile has none) */
   readonly gpio: SifiveGpio | null;
+  /** The display (profile V), null when the profile has none */
+  readonly display: OsDisplay | null;
+  /** The keyboard (profile V), null when the profile has none */
+  readonly keyboard: OsKeyboard | null;
   /** Called when the GPIO port's outputs change (gpio.outputs()) */
   onPinsChange: (() => void) | null = null;
   /** A change of the GPIO port's outputs by the program ends the run batch after its instruction */
@@ -165,6 +171,8 @@ export class OsMachine implements OsMachineContext {
     this.settleTime = map.settleTime ?? null;
     this.devices = map.devices;
     this.gpio = map.gpio ?? null;
+    this.display = map.display ?? null;
+    this.keyboard = map.keyboard ?? null;
     if (this.gpio)
       this.gpio.onOutputs = () => {
         // (the core stops after this instruction, as exit() does; run() makes it run on)
@@ -388,6 +396,13 @@ export class OsMachine implements OsMachineContext {
     if (over > 0) this.inputHead += over;
     this.poll?.(0);
     this.updateIrqs();
+  }
+
+  /** A key went down or up on the keyboard (a USB HID usage ID); false: no keyboard, or its FIFO was full */
+  keyEvent(usage: number, down: boolean): boolean {
+    const ok = this.keyboard?.press(usage, down) ?? false;
+    this.updateIrqs();
+    return ok;
   }
 
   // ---- timebase

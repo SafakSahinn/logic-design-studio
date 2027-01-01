@@ -9,10 +9,13 @@
 // and writes its console through it. The finisher ends the program (pass: code 0, fail: its code) or reboots the machine. The core is
 // RV32IMA in both modes (bare: M-mode with the A extension; Linux: S and U modes too). On the instruction timebase a
 // long WFI sleep follows the host's clock at the board's 10 MHz (idleHz). The GPIO port (0xF000_2000, PLIC sources
-// 32..63) is the part's GPIO pins.
+// 32..63) is the part's GPIO pins. The display (0x3000_0000, display.ts) and the keyboard (0x1000_2000 on PLIC source
+// 12, keyboard.ts) are the OS machine's own (Doom step 1): no device tree node, a bare program finds them by address.
 import { buildProfileV, PROFILE_V_DEFAULT_CONFIG, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ } from '../profileV';
 import { divisorFor, UART_LCR_DLAB, UART_LSR, UART_REG, type Uart16550 } from '../uart16550/uart16550';
 import type { OsProfile } from './device';
+import { OsDisplay } from './display';
+import { OsKeyboard } from './keyboard';
 
 const MB = 1024 * 1024;
 
@@ -44,6 +47,8 @@ export const PROFILE_V: OsProfile = {
     // the terminal at the line's far end: it shows what arrives and sends what is typed
     uart.host = { transmit: (byte) => ctx.output(byte), rxReady: () => ctx.inputReady(), rxTake: () => ctx.takeInput() };
     uart.setClock(() => ctx.now());
+    const display = new OsDisplay('os:display');
+    const keyboard = new OsKeyboard('os:keyboard');
     v.finisher.onFinish = (e) => {
       if (e.kind === 'reset') ctx.reboot();
       else ctx.exit(e.code);
@@ -52,9 +57,11 @@ export const PROFILE_V: OsProfile = {
       timer: v.clint,
       plic: v.plic,
       // the RAM is the machine's: its descriptor (no slave) stays out of the table
-      devices: v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])),
+      devices: [...v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])), display, keyboard],
       resetVector: PROFILE_V_RAM_BASE,
       gpio: v.gpio ?? undefined,
+      display,
+      keyboard,
       poll() {
         uart.sync();
         // an armed RTC alarm whose time has come

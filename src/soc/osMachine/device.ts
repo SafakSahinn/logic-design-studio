@@ -7,6 +7,8 @@ import type { SocSlave } from '../bus/bus';
 import type { Rv32imClint, Timebase } from '../rv32im/clint';
 import type { Rv32imPlic } from '../rv32im/plic';
 import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
+import type { OsDisplay } from './display';
+import type { OsKeyboard } from './keyboard';
 
 /**
  * A memory-mapped device. The machine routes a load or store to the first device of its table whose range
@@ -102,6 +104,10 @@ export interface OsMemoryMap {
    * sources. The external IRQ inputs are PLIC sources LDS_EXT_IRQ_BASE.. in every profile with this set.
    */
   gpio?: SifiveGpio;
+  /** The display (profile V, display.ts), in the table too */
+  display?: OsDisplay;
+  /** The keyboard (profile V, keyboard.ts), in the table too; its line is sampled as any irqLevel() device's */
+  keyboard?: OsKeyboard;
 }
 
 /** A memory map the machine can run (profile T, profile V) */
