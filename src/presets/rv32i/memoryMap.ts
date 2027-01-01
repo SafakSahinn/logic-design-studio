@@ -57,6 +57,10 @@ export const COLOR_BLOCKS = { clockHz: 4200, timing: -2, frameCycles: 105, scale
 export const COLOR_BLOCKS_PRESET_ID = 'rv32i_color_blocks';
 /** The Color Snake preset (colorSnake.ts): the same console, clock and chip settings as Color Blocks */
 export const COLOR_SNAKE_PRESET_ID = 'rv32i_color_snake';
+/** The Color Bricks preset (colorBricks.ts): the same console, clock and chip settings, 135 cycles a frame (about 31 a
+ * second: a little over the 30 the GUI test asks for) */
+export const COLOR_BRICKS_PRESET_ID = 'rv32i_color_bricks';
+export const COLOR_BRICKS_FRAME_CYCLES = 135;
 export const RV32I_VGA_TEXT = { slot: 4, regSlot: 7, layout: '20x15', mode: '160x120', label: 'VGA TEXT', timingLabel: 'VGA TIMING', monitorLabel: 'VGA MONITOR' } as const;
 /**
  * The gate-level 2D GPU (v5 GPU stages 1, 2 and 3a, gpu2d/): slot 1 (0xF000_1200) of the gate-level game console. A store to any

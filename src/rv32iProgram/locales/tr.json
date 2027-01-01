@@ -202,6 +202,7 @@
     "allChipsMark": "tüm çipler",
     "colorBlocksMark": "Renkli Bloklar",
     "colorSnakeMark": "Renkli Yılan",
+    "colorBricksMark": "Renkli Tuğlalar",
     "gpu2dMark": "2B GPU",
     "privMark": "CSR",
     "privUartMark": "CSR + UART",
@@ -217,6 +218,7 @@
     "loadedAllChips": "\"{{name}}\" örneği yüklendi: RV32I Konsol + Tüm Çipler devresini ister (Hazır Devreler, İşlemci)",
     "loadedColorBlocks": "\"{{name}}\" örneği yüklendi: Renkli Bloklar devresini ister (Hazır Devreler, İşlemci)",
     "loadedColorSnake": "\"{{name}}\" örneği yüklendi: Renkli Yılan devresini ister (Hazır Devreler, İşlemci)",
+    "loadedColorBricks": "\"{{name}}\" örneği yüklendi: Renkli Tuğlalar devresini ister (Hazır Devreler, İşlemci)",
     "loadedGpu2d": "\"{{name}}\" örneği yüklendi: Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU devresini ister (Hazır Devreler, v3 kapı düzeyi)",
     "loadedPriv": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler devresini ister (Hazır Devreler, İşlemci)",
     "loadedPrivUart": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler + UART Terminal devresini ister (Hazır Devreler, İşlemci)",
@@ -253,7 +255,7 @@
     },
     "bricks": {
       "name": "Tuğlalar (C++)",
-      "description": "C++ ile tuğla kırma oyunu (sınıflar, sanal fonksiyonlar, şablon, lambda): SOL / SAĞ raketi oynatır, A topu atar"
+      "description": "C++ ile tuğla kırma oyunu (sınıflar, sanal fonksiyonlar, şablon, lambda): SOL / SAĞ raketi oynatır, A topu atar. Basit sürüm: her pikseli CPU çizer (resmi çipin oluşturduğu sürüm Renkli Tuğlalar)"
     },
     "expansion": {
       "name": "Genişleme Yolu",
@@ -314,6 +316,10 @@
     "colorSnake": {
       "name": "Renkli Yılan",
       "description": "Karo ve sprite çipinde renkli yılan: resmi çip oluşturur, baş ve kuyruk saniyede 40 karede akıcı kayar; elmalar, 6 hız, en yüksek skor, duraklatma (B), sesler; oynamak için A"
+    },
+    "colorBricks": {
+      "name": "Renkli Tuğlalar",
+      "description": "Karo ve sprite çipinde renkli tuğla kırma: top ve raket saniyede yaklaşık 31 karede akıcı hareket eden sprite'lardır; sert ve altın tuğlalar, seviyeler, canlar, en yüksek skor, duraklatma (B), sesler; oynamak için A"
     },
     "brick1": {
       "name": "Tuğla 1: LED Satırı",

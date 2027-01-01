@@ -202,6 +202,7 @@
     "allChipsMark": "all chips",
     "colorBlocksMark": "Color Blocks",
     "colorSnakeMark": "Color Snake",
+    "colorBricksMark": "Color Bricks",
     "gpu2dMark": "2D GPU",
     "privMark": "CSR",
     "privUartMark": "CSR + UART",
@@ -217,6 +218,7 @@
     "loadedAllChips": "Loaded the sample \"{{name}}\": it needs the RV32I Console + All Chips circuit (Presets, Processor)",
     "loadedColorBlocks": "Loaded the sample \"{{name}}\": it needs the Color Blocks circuit (Presets, Processor)",
     "loadedColorSnake": "Loaded the sample \"{{name}}\": it needs the Color Snake circuit (Presets, Processor)",
+    "loadedColorBricks": "Loaded the sample \"{{name}}\": it needs the Color Bricks circuit (Presets, Processor)",
     "loadedGpu2d": "Loaded the sample \"{{name}}\": it needs the RV32I Game Console + 2D GPU at Gate Level circuit (Presets, v3 gate level)",
     "loadedPriv": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + CSR / Interrupts circuit (Presets, Processor)",
     "loadedPrivUart": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + CSR / Interrupts + UART Terminal circuit (Presets, Processor)",
@@ -253,7 +255,7 @@
     },
     "bricks": {
       "name": "Bricks (C++)",
-      "description": "A brick-breaking game in C++ (classes, virtual functions, a template, lambdas): LEFT / RIGHT move the paddle, A serves"
+      "description": "A brick-breaking game in C++ (classes, virtual functions, a template, lambdas): LEFT / RIGHT move the paddle, A serves. The simple version: the CPU draws every pixel (Color Bricks is the version where the chip composes the picture)"
     },
     "expansion": {
       "name": "Expansion Bus",
@@ -314,6 +316,10 @@
     "colorSnake": {
       "name": "Color Snake",
       "description": "Snake in colour on the tile and sprite chip: the chip composes the picture, the head and the tail glide smoothly at 40 frames a second; apples, 6 speeds, high score, pause (B), sounds; A to play"
+    },
+    "colorBricks": {
+      "name": "Color Bricks",
+      "description": "Brick breaking in colour on the tile and sprite chip: the ball and the paddle are sprites that move smoothly at about 31 frames a second; hard and gold bricks, levels, lives, high score, pause (B), sounds; A to play"
     },
     "brick1": {
       "name": "Brick 1: LED Row",

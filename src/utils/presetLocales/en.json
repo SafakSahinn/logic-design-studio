@@ -706,6 +706,11 @@
       "description": "A snake game in colour on the RV32I Game Console, on the same circuit as \"Color Blocks\": the tile and sprite graphics processor on slot 2 of the expansion bus, the clock at its own 4.2 kHz, the chip's beam at 4 lines a clock. The grass, the walls, the apples, the text and the snake's body are tiles of the chip's map; a cell is 16 x 16 pixels, and the head and the tail are sprites (two 8 x 16 halves each) that glide a few pixels each frame, so the snake moves smoothly at 40 frames a second (105 cycles a frame) while the CPU writes only a few words a frame. The ROM already holds the sample \"Color Snake\" compiled, so it plays at once: A starts, the arrows steer, B pauses.",
       "labels": {}
     },
+    "rv32i_color_bricks": {
+      "name": "Color Bricks (RV32I + Tile & Sprite)",
+      "description": "A brick-breaking game in colour on the RV32I Game Console, on the same circuit as \"Color Blocks\": the tile and sprite graphics processor on slot 2 of the expansion bus, the clock at its own 4.2 kHz, the chip's beam at 4 lines a clock. The walls, the text and the bricks are tiles of the chip's map; the ball is a sprite and the paddle 4 sprites, so they move smoothly at about 31 frames a second (135 cycles a frame) while the CPU writes only a few words a frame. The ROM already holds the sample \"Color Bricks\" compiled, so it plays at once: A starts and serves, LEFT / RIGHT move the paddle, B pauses.",
+      "labels": {}
+    },
     "own_isa_cpu": {
       "name": "LDS-16 Processor (own instruction set)",
       "description": "A single-cycle 16-bit processor with its own instruction set (not RISC-V): 8 registers (r0 = 0), 4K-word instruction ROM (IMEM), 32K-word data RAM (DMEM), word-addressed. MMIO: 0xFF00 TTY, 0xFF01 hex display, 0xFF02 EXIT (halts), 0xFF03 switches, 0xFF04 - 0xFF06 the timer (period, count, control). Since 6.1 it has interrupts and traps (machine registers EPC, STATUS, CAUSE, IVEC; eret, ei, di, trap, mfc, mtc). It runs a demo that greets on the TTY and counts on the display. Open Tools > Own processor program… to edit its ISA description and write assembly or C for it, or to load the timer interrupt and the two multitasking kernel samples.",

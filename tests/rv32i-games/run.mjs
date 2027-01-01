@@ -27,6 +27,9 @@ all.push('colorBlocksImage');
 // Color Snake on the same console (colorSnake.ts)
 all.unshift('colorSnake');
 all.push('colorSnakeImage');
+// Color Bricks on the same console (colorBricks.ts)
+all.unshift('colorBricks');
+all.push('colorBricksImage');
 // the v3 gate-level game console (gateGame.ts)
 all.unshift('gateSnake');
 all.push('gateGameImage');

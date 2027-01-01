@@ -26,6 +26,7 @@ import { TILE_SPRITE_C } from './samples/tileSprite';
 import { ALL_CHIPS_C } from './samples/allChips';
 import { COLOR_BLOCKS_C } from './samples/colorBlocks';
 import { COLOR_SNAKE_C } from './samples/colorSnake';
+import { COLOR_BRICKS_C } from './samples/colorBricks';
 import { GPU2D_C } from './samples/gpu2d';
 import { GATE_CUBE_C } from './samples/gateCube';
 import { BRICK6_C } from './samples/brick';
@@ -45,6 +46,7 @@ export type Rv32iSamplePreset =
   | 'rv32i_all_chips'
   | 'rv32i_color_blocks'
   | 'rv32i_color_snake'
+  | 'rv32i_color_bricks'
   | 'rv32i_gate_gpu2d'
   | 'rv32i_priv'
   | 'rv32i_priv_uart'
@@ -93,6 +95,7 @@ export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string
   if (s.preset === 'rv32i_all_chips') return { loaded: 'samples.loadedAllChips', mark: 'samples.allChipsMark' };
   if (s.preset === 'rv32i_color_blocks') return { loaded: 'samples.loadedColorBlocks', mark: 'samples.colorBlocksMark' };
   if (s.preset === 'rv32i_color_snake') return { loaded: 'samples.loadedColorSnake', mark: 'samples.colorSnakeMark' };
+  if (s.preset === 'rv32i_color_bricks') return { loaded: 'samples.loadedColorBricks', mark: 'samples.colorBricksMark' };
   if (s.preset === 'rv32i_gate_gpu2d') return { loaded: 'samples.loadedGpu2d', mark: 'samples.gpu2dMark' };
   if (s.preset === 'rv32i_priv') return { loaded: 'samples.loadedPriv', mark: 'samples.privMark' };
   if (s.preset === 'rv32i_priv_uart') return { loaded: 'samples.loadedPrivUart', mark: 'samples.privUartMark' };
@@ -135,6 +138,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('colorBlocks', 'rv32i_color_blocks', COLOR_BLOCKS_C),
   // A snake game in colour on the same chip, for its own preset: the chip composes the picture
   sample('colorSnake', 'rv32i_color_snake', COLOR_SNAKE_C),
+  // A brick-breaking game in colour on the same chip, for its own preset: the ball and the paddle are sprites
+  sample('colorBricks', 'rv32i_color_bricks', COLOR_BRICKS_C),
   // v5: the gate-level 2D GPU on the gate-level game console, for its own preset
   sample('gpu2d', 'rv32i_gate_gpu2d', GPU2D_C),
   // v5: the gate-level 3D transform and 2D GPU together: a spinning cube of filled triangles
