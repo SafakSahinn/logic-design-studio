@@ -84,7 +84,8 @@ shortcuts see them. Nothing was added in `before-input-event`.
 
 ## 6. Open
 
-- Sound: Doom's sound and music are not driven (no audio device yet).
+- Sound: Doom's sound and music are not driven (no audio device yet). Proposed, with saves that outlive the machine:
+  [os-machine-sound.md](os-machine-sound.md).
 - The preset does not open the machine's window by itself: a double-click opens it (a preset has no way to name a
   part window to open; that would be a small change in `CircuitPreset` and `openPreset`).
 - Saved games last while the machine runs, not longer. The port's C library (`tests/doom-step0/libc.c`) keeps the
@@ -92,6 +93,6 @@ shortcuts see them. Nothing was added in `before-input-event`.
   the slots' descriptions and F3 reads one whole (about 60 KB at the start of E1M1; a removed file's buffer serves the
   next one, as the allocator never frees). A reset of the machine, a new profile or closing the app loses them.
   Keeping them beyond that needs a way out of the machine (a storage device on profile V, or the host reading a RAM
-  area on request): to be designed with the sound device, whose audio output needs a new device on profile V too.
+  area on request): proposed with the sound device in [os-machine-sound.md](os-machine-sound.md).
   Other written files (the config) still go nowhere: read back, the config parser would spin on a scanf the C library
   does not have.

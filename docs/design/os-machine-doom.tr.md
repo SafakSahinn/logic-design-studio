@@ -70,6 +70,6 @@ Electron'un hızlandırıcısı da yok; ekran panelinin tuş işleyicisi olaylar
   ayırıcı hiç serbest bırakmadığından silinen dosyanın arabelleği sonrakine kullanılıyor). Makineyi sıfırlamak, profili
   değiştirmek ya da uygulamayı kapatmak kayıtları siler. Daha uzun saklamak makineden dışarı bir yol istiyor (profil
   V'de bir depolama aygıtı ya da istek üzerine bir RAM bölgesini okuyan ana makine): ses aygıtıyla birlikte
-  tasarlanacak, çünkü ses çıkışı da profil V'de yeni bir aygıt istiyor. Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
+  önerildi: [os-machine-sound.tr.md](os-machine-sound.tr.md). Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
   yere gitmiyor: geri okunsalar ayar ayrıştırıcısı C kitaplığında olmayan bir scanf'te dönüp dururdu.
-- Açık: ses yok; hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).
+- Açık: ses yok (öneri: [os-machine-sound.tr.md](os-machine-sound.tr.md)); hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).
