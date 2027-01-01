@@ -71,6 +71,8 @@
     "test:clock-custom": "node tests/clock-custom/gui.mjs",
     "test:gui-smoke": "node tests/gui-smoke/run.mjs",
     "test:clock-custom-unit": "node tests/clock-custom/unit.mjs",
+    "test:preferences-unit": "node tests/preferences/unit.mjs",
+    "test:preferences": "node tests/preferences/gui.mjs",
     "test:perf": "node tests/perf/run.mjs",
     "test:sim-worker": "node tests/sim-worker/run.mjs",
     "test:move-nets": "node tests/move-nets/run.mjs",
@@ -82,7 +84,8 @@
     "electron:dev": "electron .",
     "bundle:llvm": "node scripts/bundle-llvm.mjs",
     "bundle:doom": "node scripts/bundle-doom.mjs",
-    "electron:build": "node scripts/bundle-llvm.mjs && node scripts/bundle-doom.mjs && tsc -b && vite build && electron-builder --win",
+    "licenses:collect": "node scripts/collect-licenses.mjs",
+    "electron:build": "node scripts/bundle-llvm.mjs && node scripts/bundle-doom.mjs && tsc -b && vite build && node scripts/collect-licenses.mjs && electron-builder --win",
     "test:ic-contents": "node tests/ic-contents/unit.mjs",
     "test:keyboard-rebase": "node tests/keyboard-rebase/run.mjs"
   },
@@ -113,6 +116,10 @@
       {
         "from": "licenses",
         "to": "licenses"
+      },
+      {
+        "from": "build/licenses-js",
+        "to": "licenses/js"
       }
     ],
     "win": {
@@ -131,15 +138,14 @@
     }
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
     "i18next": "^27.1.3",
     "lucide-react": "^1.61.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.2",
-    "tailwindcss": "^4.3.3"
+    "react-i18next": "^18.0.2"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -148,6 +154,7 @@
     "electron": "^45.0.0",
     "electron-builder": "^26.15.3",
     "oxlint": "^1.88.0",
+    "tailwindcss": "^4.3.3",
     "typescript": "~6.0.3",
     "vite": "^8.3.4"
   }

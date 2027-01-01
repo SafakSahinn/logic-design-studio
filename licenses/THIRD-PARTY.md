@@ -18,8 +18,23 @@ the extra resources below. This folder ships in the installer as `<resources>/li
 | LLVM compiler-rt builtins (soft float, 64-bit division) linked into `doom.elf` | `resources/doom` | tag `llvmorg-21.1.0` | Apache-2.0 WITH LLVM-exception | `resources/doom/LICENSES/compiler-rt-LICENSE.TXT` |
 | Freedoom Phase 1, `freedoom1.wad` (the game data Doom plays) | `resources/doom/freedoom1.wad` | 0.13.0 | BSD-3-Clause | `resources/doom/LICENSES/freedoom-COPYING.txt` |
 | Electron and Chromium (the desktop runtime) | the install folder | see `package.json` | MIT (Electron), many (Chromium) | `LICENSE.electron.txt`, `LICENSES.chromium.html` (electron-builder adds both) |
+| JavaScript packages (React, React DOM, i18next, lucide-react, Tailwind CSS and the rest; see below) | `resources/app.asar` (`dist/` and `node_modules/`) | see the list | MIT, ISC | `resources/licenses/js/THIRD-PARTY-JS.txt` |
 
-| JavaScript libraries in the app bundle: React, React DOM, i18next, react-i18next (MIT), lucide-react (ISC), Tailwind CSS (MIT, its generated CSS) | in `dist/` (`resources/app.asar`) | see `package.json` | MIT / ISC | not yet collected here: their `LICENSE` files are in `node_modules/<name>/`; the bundle keeps only some `@license` banners |
+## JavaScript packages
+
+`npm run licenses:collect` (`scripts/collect-licenses.mjs`, run by `npm run electron:build` after `vite build`) writes
+`build/licenses-js/THIRD-PARTY-JS.txt`; the installer ships it as **`resources/licenses/js/THIRD-PARTY-JS.txt`**. For
+each package it gives the name, version, licence id, repository and the full licence text from the package. The
+script fails when a package has no licence field or no licence file.
+
+It covers two sets of copies. The renderer bundle (`dist/`) holds React, React DOM, scheduler, i18next, react-i18next,
+html-parse-stringify, lucide-react and the CSS that Tailwind CSS generates. electron-builder also copies the whole
+production `dependencies` tree of `package.json` into `resources/app.asar/node_modules` (the `build.files` list does
+not stop that). Tailwind CSS and its Vite plugin are build tools, so they are `devDependencies` and their build
+tooling (with the MPL-2.0 `lightningcss` binaries) does not ship. The main process (`electron/*.cjs`) uses only Node
+built-ins and `electron`.
+
+Licences found (8 packages): MIT 7, ISC 1.
 
 `resources/doom/LICENSES/NOTICE.txt` says what each part of the Doom bundle is, its version, its licence and where
 its source is; `resources/doom/manifest.json` has the SHA-256 of the files.
