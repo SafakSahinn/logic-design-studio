@@ -54,24 +54,28 @@ Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, aç
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/img/tr/showcase-color-blocks.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite yongasında çalışan renkli düşen bloklar oyunu Color Blocks"><br><sub><b>Renkli Bloklar.</b> Tek çevrimli RV32I işlemcide çalışan bir C programı karo ve sprite çipini sürer: 7 renkli parça, NEXT, puan ve seviyeler; 4,2 kHz'te saniyede 40 kare.</sub></td>
+    <td width="50%" valign="top"><img src="docs/img/tr/showcase-color-snake.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite çipinde çalışan, kare bloklardan yılan oyunu Renkli Yılan"><br><sub><b>Renkli Yılan.</b> Resmi karo ve sprite çipi oluşturur: gövde harita karoları, baş ve kuyruk karede birkaç piksel kayan sprite'lar. 4,2 kHz'te saniyede 40 kare, yönü bir betik verir.</sub></td>
     <td width="50%" valign="top"><img src="docs/img/tr/showcase-snake-gates.gif" alt="İşlemcisi mantık kapıları ve D flip-flop'lardan kurulmuş RV32I Oyun Konsolu'nda Snake"><br><sub><b>Kapılardan işlemcide Yılan.</b> Kapı düzeyi RV32I konsolu: işlemcinin her birim çipi 1 bitlik kapılar ve D flip-flop'lardır. Saat burada 1 kHz, yönü bir betik verir.</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/img/tr/showcase-gate-cube.gif" alt="Kapı düzeyi 3B dönüşüm yongasının döndürdüğü, kapı düzeyi 2B GPU'nun doldurduğu küp"><br><sub><b>İki kapı çipinden küp.</b> <code>XFORM3D</code> (717 kapı) köşeleri döndürüp izdüşürür, <code>GPU2D</code> (2.627 kapı) yüzleri doldurur; saat çevrimi başına bir piksel.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-color-bricks.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite çipinde çalışan tuğla kırma oyunu Renkli Tuğlalar"><br><sub><b>Renkli Tuğlalar.</b> Tuğlalar harita karoları, top ve 4 parçalı raket sprite'lar; pembe tuğla iki vuruşta kırılır, altın tuğla bir fanfar çalar. 4,2 kHz'te saniyede yaklaşık 31 kare, yönü bir betik verir.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-bricks.gif" alt="RV32I Oyun Konsolu'nun 32 x 32 ekranında C++ ile yazılmış tuğla kırma oyunu Bricks"><br><sub><b>C++ ile Tuğlalar.</b> 32 × 32 konsol ekranında top, raket ve tuğlalar; sınıflar, sanal işlevler, bir şablon ve lambdalarla, programla gelen clang ile RV32I için derlenir.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/tr/showcase-color-blocks.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite çipinde çalışan renkli düşen bloklar oyunu Color Blocks"><br><sub><b>Renkli Bloklar.</b> Tek çevrimli RV32I işlemcide çalışan bir C programı karo ve sprite çipini sürer: 7 renkli parça, NEXT, puan ve seviyeler; 4,2 kHz'te saniyede 40 kare.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-ball.gif" alt="Tüm Çipler örneği: karo ve sprite çipinde damalı bir zeminde seken top sprite'ı"><br><sub><b>Zıplayan top.</b> <i>Tüm Çipler</i> örneği: tek bir C programı yoldaki üç çipi birden sürer; top sprite'ı karo ekranında seker, VGA metni ve UART da çalışır.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/tr/showcase-gate-cube.gif" alt="Kapı düzeyi 3B dönüşüm çipinin döndürdüğü, kapı düzeyi 2B GPU'nun doldurduğu küp"><br><sub><b>İki kapı çipinden küp.</b> <code>XFORM3D</code> (717 kapı) köşeleri döndürüp izdüşürür, <code>GPU2D</code> (2.627 kapı) yüzleri doldurur; saat çevrimi başına bir piksel.</sub></td>
     <td valign="top"><img src="docs/img/tr/showcase-shapes3d.gif" alt="Bir ROM'un sürdüğü 3B grafik çipi: üçgen, kare, piramit ve küp dönüyor"><br><sub><b>İşlemcisiz 3B çip.</b> Bir sayaç 64 kare × 32 komutluk bir ROM'u adımlar; 3B grafik çipi bir üçgeni, bir kareyi, bir piramidi ve bir küpü döndürür.</sub></td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/img/tr/showcase-landscape.gif" alt="Karo ve sprite yongasında bulutlu, kayan karo manzara ve bir uçak sprite'ı"><br><sub><b>Kayan manzara.</b> <i>Karo ve Sprite</i> örneği: işlemci yalnız kaydırmayı, harita girdilerini ve uçak sprite'ını yazar; 256 × 240 resmi çip oluşturur.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-landscape.gif" alt="Karo ve sprite çipinde bulutlu, kayan karo manzara ve bir uçak sprite'ı"><br><sub><b>Kayan manzara.</b> <i>Karo ve Sprite</i> örneği: işlemci yalnız kaydırmayı, harita girdilerini ve uçak sprite'ını yazar; 256 × 240 resmi çip oluşturur.</sub></td>
     <td valign="top"><img src="docs/img/tr/showcase-seaside.gif" alt="Karo ve hareketli nesne grafik işlemcisinin Deniz Kıyısı örneği: bulutlar, adalar, güneş, martılar, zıplayan bir balık ve yelkenli bir tekneyle kayan bir deniz kıyısı"><br><sub><b>İşlemcisiz deniz kıyısı.</b> İki sayaç ve bir ROM, karo ve sprite çipine karede 16 yazma verir: martılar, zıplayan balık, tekne; güneş bulutların arkasında kalır.</sub></td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/tr/showcase-mandelbrot.gif" alt="SoC veriyolunda bellek ve hesapladığı Mandelbrot kümesini çizen VGA ekranıyla RV32IM işlemci"><br><sub><b>RV32IM SoC: Mandelbrot.</b> Bir assembly programı kümeyi sabit noktalı (Q4.12) hesaplayıp 320 × 240 VGA belleğine yazar; 100 kHz'te 2-3 dakika, burada 20 kat hızlı.</sub></td>
     <td valign="top"><img src="docs/img/tr/showcase-gpu2d.gif" alt="2B GPU örneği: kapı düzeyi GPU'nun çizdiği çizgiler, bir uzaylı sprite'ı ve üçgenler"><br><sub><b>2B GPU.</b> Bresenham çizgileri, 8 × 8 sprite'lar ve üçgenler; her biri işlemcinin tek bir yazmasıyla gider. İşlemci, GPU ve ekran mantığı hep kapılar ve D flip-flop'lar.</sub></td>
-  </tr>
-  <tr>
-    <td valign="top"><img src="docs/img/tr/showcase-bricks.gif" alt="RV32I Oyun Konsolu'nun 32 x 32 ekranında C++ ile yazılmış tuğla kırma oyunu Bricks"><br><sub><b>C++ ile Tuğlalar.</b> 32 × 32 konsol ekranında top, raket ve tuğlalar; sınıflar, sanal işlevler, bir şablon ve lambdalarla, programla gelen clang ile RV32I için derlenir.</sub></td>
-    <td valign="top"><img src="docs/img/tr/showcase-ball.gif" alt="Tüm Çipler örneği: karo ve sprite yongasında damalı bir zeminde seken top sprite'ı"><br><sub><b>Zıplayan top.</b> <i>Tüm Çipler</i> örneği: tek bir C programı yoldaki üç çipi birden sürer; top sprite'ı karo ekranında seker, VGA metni ve UART da çalışır.</sub></td>
   </tr>
 </table>
 

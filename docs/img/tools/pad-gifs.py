@@ -4,7 +4,7 @@ Each GIF is scaled down (never up) to fit 960 x 720 and centred on a canvas of t
 its own top-left pixel (the light canvas grid), so nothing of the picture is cut. Run it after `npm run showcase:shots`;
 it needs ffmpeg on PATH and Python with Pillow. A GIF that already has the size is left alone.
 
-    python docs/img/tools/pad-gifs.py [name ...]     (default: the ten GIFs of the showcase table)
+    python docs/img/tools/pad-gifs.py [name ...]     (default: the twelve GIFs of the showcase table)
 """
 import os
 import subprocess
@@ -15,8 +15,8 @@ from PIL import Image
 W, H = 960, 720
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.dirname(HERE)
-TABLE = ['color-blocks', 'snake-gates', 'gate-cube', 'shapes3d', 'landscape', 'seaside', 'mandelbrot', 'gpu2d',
-         'bricks', 'ball']
+TABLE = ['color-snake', 'snake-gates', 'color-bricks', 'bricks', 'color-blocks', 'ball', 'gate-cube', 'shapes3d',
+         'landscape', 'seaside', 'mandelbrot', 'gpu2d']
 
 
 def pad(path):

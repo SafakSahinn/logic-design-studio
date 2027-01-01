@@ -135,6 +135,91 @@ async function snakeAutopilot(h) {
     return 1})()`);
 }
 
+/**
+ * Page code shared by the tile-screen autopilots: `scr` the tile and sprite chip's 256 x 240 canvas, `btn` a button's
+ * own mouse handler, `is(d, i, rgb)` whether pixel i of the image data has the chip's 12-bit colour rgb
+ */
+const TILE_PILOT = `
+  const scr=document.querySelector('[data-comp-id="rv_tilesprite"] canvas');
+  const btn=(id,type)=>document.querySelector('[data-comp-id="'+id+'"] g.cursor-pointer')?.dispatchEvent(new MouseEvent(type,{bubbles:true,button:0,buttons:type==='mousedown'?1:0}));
+  const press=(id)=>{btn(id,'mousedown');setTimeout(()=>btn(id,'mouseup'),90)};
+  const is=(d,i,rgb)=>Math.abs(d[i]-((rgb>>8)&15)*17)<20&&Math.abs(d[i+1]-((rgb>>4)&15)*17)<20&&Math.abs(d[i+2]-(rgb&15)*17)<20;`;
+
+/**
+ * A Color Snake autopilot in the page (src/rv32iProgram/samples/colorSnake.ts): every 30 ms it reads the 15 x 11
+ * cells of 16 x 16 pixels from the chip's screen (the snake's face and outline colours, the apple's red, the head's
+ * white eyes). When the head glides into a new cell it presses the turn for the step out of it (the game queues it):
+ * the free way nearest the apple that leaves room for the snake. After GAME OVER (the head still) it presses A.
+ * Stopped by window.__pilotStop()
+ */
+async function colorSnakeAutopilot(h) {
+  await h.ev(`(()=>{${TILE_PILOT}
+    const W=15,H=11,D=[[1,0,'rv_btn_right'],[0,1,'rv_btn_down'],[-1,0,'rv_btn_left'],[0,-1,'rv_btn_up']];
+    let head=null,prev=null,dir=0,still=0;
+    const t=setInterval(()=>{
+      const d=scr.getContext('2d').getImageData(0,0,256,240).data;
+      const snake=new Set();let apple=null,best=null,eyes=0;
+      for(let r=0;r<H;r++)for(let c=0;c<W;c++){
+        let face=0,red=0,white=0;
+        for(let y=0;y<16;y++)for(let x=0;x<16;x++){const i=((32+16*r+y)*256+8+16*c+x)*4;if(is(d,i,0x9D3)||is(d,i,0x251)||is(d,i,0x999)||is(d,i,0x444))face++;else if(is(d,i,0xE22))red++;else if(is(d,i,0xFFF))white++}
+        if(red>=20)apple=[c,r];
+        if(face>=20)snake.add(r*W+c);
+        if(face>=10&&white>=3&&white>eyes){eyes=white;best=[c,r]}
+      }
+      if(!best)return;
+      // (the eyes can sit across two cells while the head glides: a look back at the cell it left is not a move)
+      const same=(a,b)=>a&&a[0]===b[0]&&a[1]===b[1];
+      if(same(head,best)||same(prev,best)){if(++still>100){still=0;head=prev=null;dir=0;press('rv_btn_a')}return}
+      still=0;
+      if(head){const k=D.findIndex(([dx,dy])=>dx===best[0]-head[0]&&dy===best[1]-head[1]);if(k<0){head=best;prev=null;return}dir=k}
+      prev=head;head=best;snake.add(head[1]*W+head[0]);
+      const free=(c,r)=>c>=0&&r>=0&&c<W&&r<H&&!snake.has(r*W+c);
+      // the free cells reachable from (c, r): a way into a pocket smaller than the snake is left out
+      const room=(c,r)=>{const seen=new Set([r*W+c]),todo=[[c,r]];while(todo.length&&seen.size<=snake.size+4){const [x,y]=todo.pop();for(const [dx,dy] of D)if(free(x+dx,y+dy)&&!seen.has((y+dy)*W+x+dx)){seen.add((y+dy)*W+x+dx);todo.push([x+dx,y+dy])}}return seen.size};
+      let pick=-1,score=-1e9;
+      D.forEach(([dx,dy],k)=>{
+        if(k===(dir+2)%4)return;
+        const c=head[0]+dx,r=head[1]+dy;if(!free(c,r))return;
+        const s=(apple?-(Math.abs(apple[0]-c)+Math.abs(apple[1]-r)):0)+(room(c,r)>snake.size?0:-100)+(k===dir?0.5:0);
+        if(s>score){score=s;pick=k}
+      });
+      if(pick>=0&&pick!==dir)press(D[pick][2]);
+    },30);
+    window.__pilotStop=()=>clearInterval(t);
+    return 1})()`);
+}
+
+/**
+ * A Color Bricks autopilot in the page (src/rv32iProgram/samples/colorBricks.ts): every 25 ms it finds the ball (its
+ * light grey) and the paddle (its colours in pixel rows 208-215) on the chip's screen and holds LEFT or RIGHT until
+ * the paddle's middle is under the ball, a little off it (a new offset after each bounce, so the ball goes different
+ * ways). A pulses now and then: it serves a ball that sits on the paddle. Stopped by window.__pilotStop()
+ */
+async function colorBricksAutopilot(h) {
+  await h.ev(`(()=>{${TILE_PILOT}
+    let held=null,lastY=-1,aim=6,n=0;
+    const hold=(id)=>{if(held===id)return;if(held)btn(held,'mouseup');held=id;if(id)btn(id,'mousedown')};
+    const t=setInterval(()=>{
+      const d=scr.getContext('2d').getImageData(0,0,256,240).data;
+      let bx=0,by=0,bn=0,p0=256,p1=-1;
+      for(let y=24;y<216;y++)for(let x=8;x<248;x++){
+        const i=(y*256+x)*4;
+        if(y<208&&is(d,i,0xCCD)){bx+=x;by+=y;bn++}
+        else if(y>=208&&(is(d,i,0x7EE)||is(d,i,0x2BB)||is(d,i,0x177))){if(x<p0)p0=x;if(x>p1)p1=x}
+      }
+      if(++n%60===0)press('rv_btn_a');
+      if(!bn||p1<0){hold(null);return}
+      bx/=bn;by/=bn;
+      // the ball going up again after a bounce: a new offset, the paddle's left or right part under it
+      if(lastY>=0&&by<lastY-0.5&&lastY>180)aim=(Math.random()<0.5?-1:1)*(4+Math.random()*8);
+      lastY=by;
+      const off=bx+aim-(p0+p1)/2;
+      hold(off<-3?'rv_btn_left':off>3?'rv_btn_right':null);
+    },25);
+    window.__pilotStop=()=>{clearInterval(t);hold(null)};
+    return 1})()`);
+}
+
 /** The RV32IM's own assembler (its attribute row): assembles the program the project holds and loads it */
 async function mandelbrotLoad(h) {
   await clickPart(h, 'soc_cpu');
@@ -317,6 +402,43 @@ export const SCENES = [
         fps: 12,
         during: (hh) => playBlocks(hh, [[1, -3], [0, 2], [1, 0], [0, -1], [2, 4], [1, -4], [0, 1], [1, 3], [0, -2], [1, 0]]),
       });
+    },
+  },
+  {
+    // Color Snake, straight from its preset's ROM: A starts a game, an autopilot (colorSnakeAutopilot) steers the
+    // snake to the apples
+    name: 'showcase-color-snake',
+    async run(h) {
+      await h.open('rv32i_color_snake', { mode: 'video' });
+      await h.frame(['rv_tilesprite'], 0.66);
+      await h.hideSelectionUi();
+      await waitColour(h, 'rv_tilesprite');
+      await h.sleep(1500);
+      await h.hold('rv_btn_a', 150);
+      await colorSnakeAutopilot(h);
+      // (a few apples first: the snake has grown a little when the recording starts)
+      await h.sleep(7000);
+      const clip = await h.clipOf(['rv_tilesprite'], { left: 0.62, right: 0.05, top: 0.07, bottom: 0.1 });
+      await h.record('showcase-color-snake', clip, { seconds: 10, fps: 12 });
+      await h.ev('window.__pilotStop?.()');
+    },
+  },
+  {
+    // Color Bricks, straight from its preset's ROM: A starts a game and serves, an autopilot (colorBricksAutopilot)
+    // keeps the paddle under the ball
+    name: 'showcase-color-bricks',
+    async run(h) {
+      await h.open('rv32i_color_bricks', { mode: 'video' });
+      await h.frame(['rv_tilesprite'], 0.66);
+      await h.hideSelectionUi();
+      await waitColour(h, 'rv_tilesprite');
+      await h.sleep(1500);
+      await h.hold('rv_btn_a', 150);
+      await colorBricksAutopilot(h);
+      await h.sleep(4000);
+      const clip = await h.clipOf(['rv_tilesprite'], { left: 0.62, right: 0.05, top: 0.07, bottom: 0.1 });
+      await h.record('showcase-color-bricks', clip, { seconds: 10, fps: 12 });
+      await h.ev('window.__pilotStop?.()');
     },
   },
   {
