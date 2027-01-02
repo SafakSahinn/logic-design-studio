@@ -20,7 +20,8 @@ import {
 } from '../../src/parts/graphics3d/model';
 import { G3D_SHAPE_GEOMETRY, g3dFacesEye, g3dRender, g3dTransform } from '../../src/parts/graphics3d/render';
 import { G3D_DEMO_FRAMES, G3D_DEMO_FRAME_WORDS, g3dDemoProgram } from '../../src/parts/graphics3d/demo';
-import { CIRCUIT_PRESETS, setKernelRuns, simulateCircuit, tickClocks } from '../../src/utils/circuitEngine';
+import { setKernelRuns, simulateCircuit, tickClocks } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { kernelSimulate } from '../../src/kernel/engine';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 

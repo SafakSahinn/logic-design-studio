@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { rv32iColorSnake, rv32iColorSnakeConsole } from '../../src/presets/rv32i/colorSnake';
 import { COLOR_BLOCKS, COLOR_SNAKE, COLOR_SNAKE_PRESET_ID } from '../../src/presets/rv32i/memoryMap';
 import { COLOR_SNAKE_IMAGE } from '../../src/presets/rv32i/colorSnakeImage';

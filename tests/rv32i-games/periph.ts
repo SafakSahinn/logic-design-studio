@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
-import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../../src/presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../../src/presets/rv32i/tileSpriteConsole';

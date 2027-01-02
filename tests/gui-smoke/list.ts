@@ -3,7 +3,7 @@
 // Bundled and run by run.mjs (npm run test:gui-smoke). Not part of the app build.
 import '../fast-diff/det';
 import { setLanguage } from '../../src/i18n';
-import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 
 setLanguage('en');
 const list = CIRCUIT_PRESETS.map((p) => {

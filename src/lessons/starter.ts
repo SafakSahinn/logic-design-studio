@@ -2,7 +2,7 @@
 // the library first. A `continue` starter looks for the student's IC of the earlier lesson and, when it is missing,
 // brings the reference ICs instead (the progress notes that).
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../types/circuit';
-import { CIRCUIT_PRESETS } from '../utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../presets';
 import { findIc, icSpecOf } from './check/ics';
 import { libraryOf, type LessonWorkspace } from './check/workspace';
 import { getLesson } from './registry';

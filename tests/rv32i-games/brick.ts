@@ -5,7 +5,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CIRCUIT_PRESETS, setKernelRuns } from '../../src/utils/circuitEngine';
+import { setKernelRuns } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { rv32iBrick } from '../../src/presets/rv32i/brick';
 import { BRICK_CLOCK_HZ, BRICK_STEPS, brickPresetId } from '../../src/presets/rv32i/brickMap';
 import { findRv32iTemplate, rv32iImageFromElf } from '../../src/rv32iProgram/load';

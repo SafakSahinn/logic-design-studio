@@ -9,7 +9,7 @@
 //   nets of the input, opens: input nets the routing splits.
 import '../fast-diff/det';
 import './noPresetBuild';
-import { rawCircuitPresets } from '../../src/utils/circuitEngine';
+import { rawCircuitPresets } from '../../src/presets';
 import { clearRepairWiresCache, repairWires } from '../../src/utils/wiringEngine';
 import { rv32iUnits } from '../../src/presets/rv32i/units';
 import { gateAlu, gateRegs } from '../v3-gate-level/gateUnits';

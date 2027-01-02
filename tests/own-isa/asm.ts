@@ -9,7 +9,8 @@
 //   7. the 6.x system instructions (eret, ei, di, trap, mfc, mtc) and named operand sets: encodings, operand forms,
 //      errors, the round trip, and the timer interrupt sample run on the model.
 import '../fast-diff/det';
-import { CIRCUIT_PRESETS, createComponentInstance, configureRam } from '../../src/utils/circuitEngine';
+import { createComponentInstance, configureRam } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import en from '../../src/ownIsa/locales/en.json';
 import tr from '../../src/ownIsa/locales/tr.json';
 import presetEn from '../../src/utils/presetLocales/en.json';

@@ -7,7 +7,7 @@ import { memo, type RefObject } from 'react';
 import { ChevronDown, ChevronsLeft, ChevronsRight, ChevronUp, Search, Shapes, Zap } from 'lucide-react';
 import { partToolboxName } from '../parts';
 import type { ComponentType, CustomSubcircuit } from '../types/circuit';
-import { CIRCUIT_PRESETS } from '../utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../presets';
 import { tc } from './canvasText';
 import { ToolboxIcon } from './icons/toolboxIcons';
 

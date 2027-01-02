@@ -1,7 +1,7 @@
 // Reference solutions of the series (imported by tests/lessons only, never shown in the app): each must pass every
 // step of its lesson. `roles` gives the parts that stand for each role (LSB first), for the suite's own oracle.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../../types/circuit';
-import { CIRCUIT_PRESETS, rawCircuitPresets } from '../../../utils/circuitEngine';
+import { CIRCUIT_PRESETS, rawCircuitPresets } from '../../../presets';
 import { createSubcircuitInstance } from '../../../utils/subcircuitManager';
 import { Sheet, type Pin } from '../../../presets/rv32i/sheet';
 import { bindRoles } from '../../check/binder';

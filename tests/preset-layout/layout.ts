@@ -7,7 +7,8 @@
 // usage: npm run test:preset-layout [-- --nets]   (--nets prints every preset's nets as JSON, for before/after diffs)
 import '../fast-diff/det';
 import { setLanguage } from '../../src/i18n';
-import { CIRCUIT_PRESETS, getComponentSize } from '../../src/utils/circuitEngine';
+import { getComponentSize } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { getLogicalConnections } from '../../src/utils/wiringEngine';
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
 

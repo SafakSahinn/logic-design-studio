@@ -6,7 +6,8 @@
 // Bundled and run by run.mjs (npm run test:vga). Not part of the app build.
 import '../fast-diff/det';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
-import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, pinKey, setKernelRuns, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import { createClockRunner, createComponentInstance, pinKey, setKernelRuns, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { kernelSimulate } from '../../src/kernel/engine';
 import { registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { hTotalOf, timingOfMode, vgaMode, VGA_MODES, vTotalOf, type VgaTiming } from '../../src/parts/vgaTiming/modes';

@@ -12,7 +12,7 @@
 //                preset opens with it in its ROM, the GPU on its sheet
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { rv32iImageFromElf } from '../../src/rv32iProgram/load';
 import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { RV32I_GATE_GPU2D_PRESET_ID, rv32iGateGpu2dConsole } from '../../src/presets/rv32i/gpu2dConsole';

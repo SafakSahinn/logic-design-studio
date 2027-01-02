@@ -5,7 +5,7 @@
 //                   the screen, the PC, OUT and the buzzer equal after every step, the game on screen and moving
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { rv32iImageFromElf } from '../../src/rv32iProgram/load';
 import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { rv32iGame } from '../../src/presets/rv32i/game';

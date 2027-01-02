@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../../src/presets';
 import { rv32iColorBricks, rv32iColorBricksConsole } from '../../src/presets/rv32i/colorBricks';
 import { COLOR_BLOCKS, COLOR_BRICKS_FRAME_CYCLES, COLOR_BRICKS_PRESET_ID } from '../../src/presets/rv32i/memoryMap';
 import { COLOR_BRICKS_IMAGE } from '../../src/presets/rv32i/colorBricksImage';

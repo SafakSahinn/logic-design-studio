@@ -58,7 +58,6 @@ import {
   updatePinPositions,
   simulateCircuit,
   simulateCircuitStep,
-  CIRCUIT_PRESETS,
   RAM_TYPES,
   pinKey as plexerPinKey,
   wallClockNow,
@@ -81,6 +80,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
+import { CIRCUIT_PRESETS } from '../presets';
 import { generateTruthTable, applyTruthTableInputs, truthTableColumnTerms } from '../logic/truthTable';
 import { generateBooleanExpressions, getInputSignalNames, isInputVariable } from '../logic/expressions';
 import { synthesizeCircuitFromBooleanExpression } from '../logic/synthesis';
