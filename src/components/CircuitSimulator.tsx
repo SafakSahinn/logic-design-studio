@@ -146,6 +146,10 @@ import {
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
 import { StatsDialog } from './dialogs/StatsDialog';
+import { FsmDialog } from './dialogs/FsmDialog';
+import { HdlDialog } from './dialogs/HdlDialog';
+import { SubcircuitPackDialog } from './dialogs/SubcircuitPackDialog';
+import { SynthesizerDialog, type SynthesizerDraft } from './dialogs/SynthesizerDialog';
 import { TruthTableDialog } from './dialogs/TruthTableDialog';
 import { RenameDialog, type LabelPos } from './dialogs/RenameDialog';
 import { SpotlightDialog, type PaletteItem } from './dialogs/SpotlightDialog';
@@ -178,7 +182,6 @@ import {
   type AttrDef,
   type AttrValue,
 } from '../utils/componentAttributes';
-import { generateVerilog, generateVHDL } from '../utils/hdlGenerator';
 import { getLdsNet, type LdsNetStatus } from '../utils/telnetNet';
 import { TelnetTerminalWindow } from './TelnetTerminalWindow';
 import {
@@ -193,7 +196,6 @@ import {
   deleteCustomSubcircuits,
   createSubcircuitInstance,
   packageSelectionIntoSubcircuit,
-  buildSubcircuitFromSelection,
   saveCustomSubcircuit,
   getSubcircuitDefinition,
   peekSubcircuitDefinition,
@@ -203,9 +205,8 @@ import {
   saveCustomSubcircuits,
 } from '../utils/subcircuitManager';
 import { GatesDialog, besidePoint, hdlGatesText, placeGates, probeInstance, staleICs, type GatesDialogRequest, type GatesPlaceRequest } from '../hdlGates';
-import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
-import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
-import { solveKMap } from '../utils/kmapSolver';
+import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle } from '../types/circuit';
+import { bitsToNumber, bitsToString, type SignalValue } from '../types/logic';
 import { generateVCD, type WaveformValue } from '../utils/vcdGenerator';
 import {
   CHRONO_DEFAULT_LIMIT,
@@ -290,7 +291,6 @@ import { WireCanvas, WireLookPaths, type WireToDraw } from './wireCanvas';
 import { junctionLook, wireLook } from './wireLook';
 import { hideDrawing, partOffView, useElementSize, type CanvasView } from './partCulling';
 import { FpgaDialog } from '../fpga/ui/FpgaDialog';
-import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
 import { readSheetMappings } from '../fpga/map/persist';
 import { RV32I_PROGRAM_NAMESPACE, parseRv32iProgram, serializeRv32iProgram, type Rv32iProgram } from '../rv32iProgram';
@@ -330,7 +330,6 @@ import {
 import {
   FSM_PRESETS,
   synthesizeFSM,
-  validateFSM,
   type FSMState,
   type FSMTransition,
 } from '../utils/fsmSynthesizer';
@@ -776,15 +775,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Boolean Logic Synthesizer Modal state (Boole İfadesinden ve Doğruluk Tablosundan Devre Sentezi)
   const [showSynthesizer, setShowSynthesizer] = useState<boolean>(false);
-  const [synthMode, setSynthMode] = useState<'expression' | 'truthTable'>('expression');
-  const [synthExprInput, setSynthExprInput] = useState<string>("A * B + C'");
-  const [synthVarsCount, setSynthVarsCount] = useState<2 | 3 | 4>(3);
-  const [synthTruthValues, setSynthTruthValues] = useState<Record<number, LogicValue>>({
-    0: 0, 1: 0, 2: 1, 3: 0, 4: 1, 5: 1, 6: 0, 7: 1
+  const [synthDraft, setSynthDraft] = useState<SynthesizerDraft>({
+    mode: 'expression',
+    expr: "A * B + C'",
+    varsCount: 3,
+    truthValues: { 0: 0, 1: 0, 2: 1, 3: 0, 4: 1, 5: 1, 6: 0, 7: 1 },
+    gateType: 'standard',
+    placement: 'replace',
+    error: null,
   });
-  const [synthGateType, setSynthGateType] = useState<'standard' | 'nand' | 'nor'>('standard');
-  const [synthPlacement, setSynthPlacement] = useState<'replace' | 'append'>('replace');
-  const [synthError, setSynthError] = useState<string | null>(null);
 
   // Floating Toast Notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -811,14 +810,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [showSubcircuitModal, setShowSubcircuitModal] = useState<boolean>(false);
   const [subcircuitName, setSubcircuitName] = useState<string>(() => tc('subcircuit.defaultName'));
   const [subcircuitDesc, setSubcircuitDesc] = useState<string>(() => tc('subcircuit.defaultDesc'));
-  const [subcircuitCopied, setSubcircuitCopied] = useState<boolean>(false);
   const [customSubcircuits, setCustomSubcircuits] = useState<CustomSubcircuit[]>(() => getAllSubcircuits());
 
   // HDL Code Generator Modal state (Verilog / VHDL / FPGA Constraints)
   const [showHdlModal, setShowHdlModal] = useState<boolean>(false);
   const [hdlLang, setHdlLang] = useState<'verilog' | 'vhdl'>('verilog');
   const [hdlActiveTab, setHdlActiveTab] = useState<'verilog' | 'vhdl' | 'fpga'>('verilog');
-  const [hdlCopied, setHdlCopied] = useState<boolean>(false);
   // FPGA board map dialog; the mapping of each sheet (in memory; saved with the project in Aşama 6i-5)
   const [showFpgaDialog, setShowFpgaDialog] = useState<boolean>(false);
   // The C / C++ program window of the RV32I template (v2.0 step C-3c-2)
@@ -998,18 +995,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [fsmStates, setFsmStates] = useState<FSMState[]>(FSM_PRESETS[0].states);
   const [fsmTransitions, setFsmTransitions] = useState<FSMTransition[]>(FSM_PRESETS[0].transitions);
   const [fsmSelectedPreset, setFsmSelectedPreset] = useState<string>('seq_101');
-  // Live excitation / output equations for the FSM dialog (K-map variables A, B, C are Q1, Q0, X)
-  // Not memoized: the message is read in the current UI language, and the check is tiny (at most 4 states)
-  const fsmProblem = validateFSM(fsmStates, fsmTransitions);
-  const fsmEquations = useMemo(() => {
-    try {
-      const res = synthesizeFSM(fsmStates, fsmTransitions);
-      const named = (e: string) => e.replace(/A/g, 'Q1').replace(/B/g, 'Q0').replace(/C/g, 'X');
-      return { d1: named(res.d1Expression), d0: named(res.d0Expression), z: named(res.zExpression) };
-    } catch {
-      return null;
-    }
-  }, [fsmStates, fsmTransitions]);
 
   // Preset Shelf Filter & Collapsible State
   const [isPresetsExpanded, setIsPresetsExpanded] = useState<boolean>(false);
@@ -3485,71 +3470,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     URL.revokeObjectURL(url);
   };
 
-  // Subcircuit Packaging Analysis: the very ports packaging will make (selection, or the whole sheet),
-  // only while the dialog is open
+  // The parts IC packaging takes: the selection, or the whole sheet
   const packagingTarget = useMemo(
     () => (selectedCompIds.length > 0 ? components.filter((c) => selectedCompIds.includes(c.id)) : components),
     [components, selectedCompIds]
   );
-  const subcircuitAnalysis = useMemo(() => {
-    const empty = { inputs: [] as SubcircuitPortDefinition[], outputs: [] as SubcircuitPortDefinition[], internalCount: 0, wireCount: 0, def: null as CustomSubcircuit | null };
-    if (!showSubcircuitModal || packagingTarget.length === 0) return empty;
-    const def = buildSubcircuitFromSelection('', '', '', packagingTarget, repairWires(wires, components), components);
-    const portComps = new Set(def.ports.map((p) => p.targetCompId));
-    return {
-      inputs: def.ports.filter((p) => p.type === 'input'),
-      outputs: def.ports.filter((p) => p.type === 'output'),
-      internalCount: def.components.filter((c) => !portComps.has(c.id)).length,
-      wireCount: def.wires.length,
-      def,
-    };
-  }, [showSubcircuitModal, packagingTarget, components, wires]);
-
-  const handleExportSubcircuitJSON = () => {
-    const pkg = {
-      format: 'LogicDesign-Subcircuit-Package',
-      version: '1.0',
-      name: subcircuitName.trim() || 'CUSTOM_IC',
-      description: subcircuitDesc.trim(),
-      exportedAt: new Date().toISOString(),
-      interface: {
-        inputs: subcircuitAnalysis.inputs.map((p) => ({ id: p.targetCompId, name: p.name, width: p.width ?? 1 })),
-        outputs: subcircuitAnalysis.outputs.map((p) => ({ id: p.targetCompId, name: p.name, width: p.width ?? 1 })),
-      },
-      circuit: {
-        components: subcircuitAnalysis.def?.components ?? [],
-        wires: subcircuitAnalysis.def?.wires ?? [],
-      },
-    };
-    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(subcircuitName.trim() || 'custom_ic').toLowerCase().replace(/\s+/g, '_')}_package.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleCopySubcircuitJSON = () => {
-    const pkg = {
-      format: 'LogicDesign-Subcircuit-Package',
-      version: '1.0',
-      name: subcircuitName.trim() || 'CUSTOM_IC',
-      description: subcircuitDesc.trim(),
-      interface: {
-        inputs: subcircuitAnalysis.inputs.map((p) => ((p.width ?? 1) > 1 ? `${p.name}[${p.width}]` : p.name)),
-        outputs: subcircuitAnalysis.outputs.map((p) => ((p.width ?? 1) > 1 ? `${p.name}[${p.width}]` : p.name)),
-      },
-      stats: {
-        totalComponents: subcircuitAnalysis.def?.components.length ?? 0,
-        wireCount: subcircuitAnalysis.wireCount,
-      },
-      circuit: { components: subcircuitAnalysis.def?.components ?? [], wires: subcircuitAnalysis.def?.wires ?? [] },
-    };
-    navigator.clipboard.writeText(JSON.stringify(pkg, null, 2));
-    setSubcircuitCopied(true);
-    setTimeout(() => setSubcircuitCopied(false), 2000);
-  };
 
   const currentCircuitName = useMemo(() => {
     if (selectedPresetId) {
@@ -3558,34 +3483,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
     return 'my_digital_circuit';
   }, [selectedPresetId]);
-
-  // The HDL of the circuit: made only while the HDL window shows it, in the language it shows (a running clock makes
-  // a new parts list every frame, and generating both languages for each one took a quarter of the frame)
-  const generateHdlCode = (lang: 'verilog' | 'vhdl') => (lang === 'verilog' ? generateVerilog : generateVHDL)(currentCircuitName, components, wires);
-  const shownHdlCode = useMemo(
-    () => (showHdlModal ? (hdlLang === 'verilog' ? generateVerilog : generateVHDL)(currentCircuitName, components, wires) : ''),
-    [showHdlModal, hdlLang, currentCircuitName, components, wires]
-  );
-
-  const handleCopyHdlCode = () => {
-    const code = generateHdlCode(hdlLang);
-    navigator.clipboard.writeText(code);
-    setHdlCopied(true);
-    setTimeout(() => setHdlCopied(false), 2000);
-  };
-
-  const handleDownloadHdlFile = () => {
-    const isV = hdlLang === 'verilog';
-    const code = generateHdlCode(hdlLang);
-    const ext = isV ? 'v' : 'vhd';
-    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${currentCircuitName.toLowerCase().replace(/[^a-z0-9_]/g, '_')}.${ext}`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   // HDL testbench from the test vector in the testbench window (generated from all inputs when it is empty);
   // it instantiates the module / entity of the HDL file above, so the two are simulated together. The vector is
@@ -3704,58 +3601,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setTestbenchText(generated);
     setTestbenchResult(null);
     showToast(tc('toast.vectorGenerated'));
-  };
-
-  // FSM table editing: any change turns the loaded preset into a custom machine
-  const handleFsmAddState = () => {
-    const code = ['00', '01', '10', '11'].find((c) => !fsmStates.some((s) => s.code === c));
-    if (!code) return;
-    let n = fsmStates.length;
-    while (fsmStates.some((s) => s.id === `s${n}`)) n++;
-    const id = `s${n}`;
-    setFsmStates([...fsmStates, { id, name: `S${n}`, code }]);
-    // A new state waits in place until told otherwise
-    setFsmTransitions([
-      ...fsmTransitions,
-      { id: `${id}_x0`, fromStateId: id, toStateId: id, inputX: 0, outputZ: 0 },
-      { id: `${id}_x1`, fromStateId: id, toStateId: id, inputX: 1, outputZ: 0 },
-    ]);
-    setFsmSelectedPreset('custom');
-  };
-
-  const handleFsmRemoveState = (stateId: string) => {
-    if (fsmStates.length <= 1) return;
-    const rest = fsmStates.filter((s) => s.id !== stateId);
-    setFsmStates(rest);
-    // Transitions into the removed state now go to the first remaining one
-    setFsmTransitions(
-      fsmTransitions
-        .filter((t) => t.fromStateId !== stateId)
-        .map((t) => (t.toStateId === stateId ? { ...t, toStateId: rest[0].id } : t))
-    );
-    setFsmSelectedPreset('custom');
-  };
-
-  const handleFsmEditState = (stateId: string, patch: Partial<Pick<FSMState, 'name' | 'code'>>) => {
-    setFsmStates(fsmStates.map((s) => (s.id === stateId ? { ...s, ...patch } : s)));
-    setFsmSelectedPreset('custom');
-  };
-
-  const handleFsmEditTransition = (
-    fromStateId: string,
-    inputX: 0 | 1,
-    patch: Partial<Pick<FSMTransition, 'toStateId' | 'outputZ'>>
-  ) => {
-    const existing = fsmTransitions.find((t) => t.fromStateId === fromStateId && t.inputX === inputX);
-    if (existing) {
-      setFsmTransitions(fsmTransitions.map((t) => (t === existing ? { ...t, ...patch } : t)));
-    } else {
-      setFsmTransitions([
-        ...fsmTransitions,
-        { id: `${fromStateId}_x${inputX}`, fromStateId, toStateId: fsmStates[0].id, inputX, outputZ: 0, ...patch },
-      ]);
-    }
-    setFsmSelectedPreset('custom');
   };
 
   // Synthesize FSM onto canvas
@@ -4869,55 +4714,31 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setRenameModalCompId(null);
   };
 
-  // Live K-Map minimal SOP calculation for the Truth Table synthesis tab
-  const liveSolvedKMap = useMemo(() => {
-    try {
-      return solveKMap(synthTruthValues, synthVarsCount);
-    } catch {
-      return null;
+  // Build the synthesizer's expression on the canvas, in place of the circuit or to its right, as one undo step.
+  // A parse error is thrown back to the window, which shows it.
+  const buildSynthesizedExpression = (exprToBuild: string, gateType: SynthesizerDraft['gateType'], placement: SynthesizerDraft['placement']) => {
+    const startX = placement === 'append' && components.length > 0 ? snapTo10(getCircuitRightEdge() + 100) : 80;
+    const startY = 80;
+
+    const result = synthesizeCircuitFromBooleanExpression(exprToBuild, {
+      gateType,
+      offsetX: startX,
+      offsetY: startY,
+    });
+
+    recordHistory();
+    if (placement === 'append') {
+      commitCircuit([...components, ...result.components], [...wires, ...result.wires]);
+    } else {
+      commitCircuit(result.components, result.wires);
+      setPanOffset({ x: 0, y: 0 });
+      setZoom(1);
     }
-  }, [synthTruthValues, synthVarsCount]);
-
-  // Run Boolean Logic Synthesizer: parses user expression / truth table and generates layout on canvas
-  const handleRunSynthesizer = () => {
-    try {
-      setSynthError(null);
-      let exprToBuild = synthExprInput;
-      if (synthMode === 'truthTable') {
-        const solved = liveSolvedKMap?.simplifiedSOP;
-        if (!solved || solved === '0' || solved === '1') {
-          if (solved === '0') throw new Error(tc('synth.always0'));
-          if (solved === '1') throw new Error(tc('synth.always1'));
-          throw new Error(tc('synth.needOne'));
-        }
-        exprToBuild = solved;
-      }
-
-      const startX = synthPlacement === 'append' && components.length > 0 ? snapTo10(getCircuitRightEdge() + 100) : 80;
-      const startY = 80;
-
-      const result = synthesizeCircuitFromBooleanExpression(exprToBuild, {
-        gateType: synthGateType,
-        offsetX: startX,
-        offsetY: startY,
-      });
-
-      recordHistory();
-      if (synthPlacement === 'append') {
-        commitCircuit([...components, ...result.components], [...wires, ...result.wires]);
-      } else {
-        commitCircuit(result.components, result.wires);
-        setPanOffset({ x: 0, y: 0 });
-        setZoom(1);
-      }
-      setSelectedCompIds([]);
-      setSelectedWireIds([]);
-      setWiringFrom(null);
-      setShowSynthesizer(false);
-      showToast(tc('toast.synthDone'));
-    } catch (err: unknown) {
-      setSynthError(err instanceof Error ? err.message : tc('synth.parseFailed'));
-    }
+    setSelectedCompIds([]);
+    setSelectedWireIds([]);
+    setWiringFrom(null);
+    setShowSynthesizer(false);
+    showToast(tc('toast.synthDone'));
   };
 
   // Add custom subcircuit from library to canvas
@@ -10407,306 +10228,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       {/* Boolean logic synthesizer modal (builds a circuit from a Boolean expression or a truth table) */}
       {showSynthesizer && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-amber-50 to-orange-50">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-amber-500 text-white shadow-xs">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">
-                    {tc('synth.title')}
-                  </h3>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {tc('synth.subtitle')}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowSynthesizer(false)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Mode Switcher Tabs */}
-            <div className="flex border-b border-slate-200 bg-slate-50 px-6 pt-3 gap-2">
-              <button
-                onClick={() => setSynthMode('expression')}
-                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer flex items-center gap-1.5 ${
-                  synthMode === 'expression'
-                    ? 'border-amber-600 text-amber-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <FileCode className="w-3.5 h-3.5" />
-                <span>{tc('synth.tabExpr')}</span>
-              </button>
-              <button
-                onClick={() => setSynthMode('truthTable')}
-                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer flex items-center gap-1.5 ${
-                  synthMode === 'truthTable'
-                    ? 'border-amber-600 text-amber-900'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Table className="w-3.5 h-3.5" />
-                <span>{tc('synth.tabTable')}</span>
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-5 overflow-y-auto flex-1">
-              {synthMode === 'expression' ? (
-                <>
-                  {/* Formula Input */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-slate-700 block">
-                      {tc('synth.function')}
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={synthExprInput}
-                        onChange={(e) => {
-                          setSynthExprInput(e.target.value);
-                          if (synthError) setSynthError(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleRunSynthesizer();
-                          if (e.key === 'Escape') setShowSynthesizer(false);
-                        }}
-                        placeholder={tc('synth.placeholder')}
-                        autoFocus
-                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-mono font-bold text-slate-900 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-200/50 focus:outline-none transition-all shadow-inner"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Quick Formula Preset Pills */}
-                  <div className="space-y-2">
-                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                      {tc('synth.quick')}
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { label: "F = A · B + C'", expr: "A * B + C'" },
-                        { label: "Y = (A + B) · C'", expr: "(A + B) * C'" },
-                        { label: "Sum = A ⊕ B ⊕ Cin", expr: "A ^ B ^ Cin" },
-                        { label: "Carry = A·B + Cin·(A⊕B)", expr: "A * B + Cin * (A ^ B)" },
-                        { label: "Majority = AB + BC + AC", expr: "A * B + B * C + A * C" },
-                        { label: "XNOR = (A ⊕ B)'", expr: "(A ^ B)'" },
-                      ].map((p, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => {
-                            setSynthExprInput(p.expr);
-                            setSynthError(null);
-                          }}
-                          className="px-3 py-1.5 rounded-xl text-xs font-mono font-semibold bg-slate-100 hover:bg-amber-100 hover:text-amber-900 text-slate-700 border border-slate-200 hover:border-amber-300 transition-colors cursor-pointer"
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Syntax Operator Reference */}
-                  <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 text-xs space-y-2">
-                    <span className="font-bold text-slate-700 block">{tc('synth.operators')}</span>
-                    <div className="grid grid-cols-2 gap-2 text-slate-600 font-mono text-[11px]">
-                      <div><strong className="text-slate-800">{tc('synth.opAnd')}</strong> <code>*</code>, <code>&</code>{tc('synth.opOr')}<code>AB</code></div>
-                      <div><strong className="text-slate-800">{tc('synth.opOrLabel')}</strong> <code>+</code>, <code>|</code></div>
-                      <div><strong className="text-slate-800">{tc('synth.opNot')}</strong> <code>A'</code>, <code>!A</code>, <code>~A</code></div>
-                      <div><strong className="text-slate-800">{tc('synth.opXor')}</strong> <code>^</code>, <code>⊕</code></div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  {/* Truth Table Config */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-700">{tc('synth.varCount')}</label>
-                      <div className="flex gap-1.5">
-                        {([2, 3, 4] as const).map((num) => (
-                          <button
-                            key={num}
-                            onClick={() => {
-                              setSynthVarsCount(num);
-                              const total = Math.pow(2, num);
-                              const nextVals: Record<number, LogicValue> = {};
-                              for (let i = 0; i < total; i++) {
-                                nextVals[i] = (synthTruthValues[i] ?? 0) as LogicValue;
-                              }
-                              setSynthTruthValues(nextVals);
-                            }}
-                            className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-                              synthVarsCount === num
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                            }`}
-                          >
-                            {tc('synth.vars', { vars: num, names: ['A, B', 'A, B, C', 'A, B, C, D'][num - 2] })}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Interactive Truth Table Grid */}
-                    <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-2xl">
-                      <table className="w-full text-xs text-left">
-                        <thead className="bg-slate-100 sticky top-0 border-b border-slate-200 text-slate-700 font-mono text-[11px]">
-                          <tr>
-                            <th className="p-2 text-center w-12">m</th>
-                            {['A', 'B', 'C', 'D'].slice(0, synthVarsCount).map((v) => (
-                              <th key={v} className="p-2 text-center">{v}</th>
-                            ))}
-                            <th className="p-2 text-center font-bold text-amber-800 w-24">{tc('synth.outF')}</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 font-mono">
-                          {Array.from({ length: Math.pow(2, synthVarsCount) }).map((_, idx) => {
-                            const bin = idx.toString(2).padStart(synthVarsCount, '0');
-                            const val = synthTruthValues[idx] ?? 0;
-                            return (
-                              <tr key={idx} className="hover:bg-amber-50/40 transition-colors">
-                                <td className="p-2 text-center text-slate-400 text-[10px]">m{idx}</td>
-                                {bin.split('').map((bit, bIdx) => (
-                                  <td key={bIdx} className="p-2 text-center text-slate-700 font-bold">{bit}</td>
-                                ))}
-                                <td className="p-1.5 text-center">
-                                  <button
-                                    onClick={() => {
-                                      setSynthTruthValues((prev) => ({
-                                        ...prev,
-                                        [idx]: prev[idx] === 1 ? 0 : 1,
-                                      }));
-                                    }}
-                                    className={`w-12 py-1 rounded-lg font-bold text-xs cursor-pointer transition-all ${
-                                      val === 1
-                                        ? 'bg-amber-500 text-white shadow-2xs font-black'
-                                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                                    }`}
-                                  >
-                                    {val}
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Live Solved K-Map Equation Preview */}
-                    <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl flex items-center justify-between gap-3">
-                      <div>
-                        <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">
-                          {tc('synth.kmapSimplified')}
-                        </span>
-                        <span className="font-mono text-sm font-extrabold text-amber-950">
-                          F = {liveSolvedKMap?.simplifiedSOP || '0'}
-                        </span>
-                      </div>
-                      <span className="text-[10px] bg-white px-2.5 py-1 rounded-lg border border-amber-200 text-amber-700 font-mono font-bold shrink-0">
-                        {tc('synth.minterms', { minterms: Object.values(synthTruthValues).filter((v) => v === 1).length })}
-                      </span>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {/* Common Synthesis Parameters (Gate Family & Placement) */}
-              <div className="pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Gate Family Preference */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block">
-                    {tc('synth.gateFamily')}
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[
-                      { id: 'standard' as const, label: tc('synth.familyStandard') },
-                      { id: 'nand' as const, label: tc('synth.familyNand') },
-                      { id: 'nor' as const, label: tc('synth.familyNor') },
-                    ].map((g) => (
-                      <button
-                        key={g.id}
-                        onClick={() => setSynthGateType(g.id)}
-                        className={`p-2 rounded-xl text-center text-[10.5px] font-bold border transition-colors cursor-pointer ${
-                          synthGateType === g.id
-                            ? 'bg-amber-100 border-amber-400 text-amber-900 font-extrabold'
-                            : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {g.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Placement Mode */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 block">
-                    {tc('synth.placement')}
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { id: 'replace' as const, label: tc('synth.placeReplace') },
-                      { id: 'append' as const, label: tc('synth.placeAppend') },
-                    ].map((p) => (
-                      <button
-                        key={p.id}
-                        onClick={() => setSynthPlacement(p.id)}
-                        className={`p-2 rounded-xl text-center text-[10.5px] font-bold border transition-colors cursor-pointer ${
-                          synthPlacement === p.id
-                            ? 'bg-amber-100 border-amber-400 text-amber-900 font-extrabold'
-                            : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {synthError && (
-                <p className="text-xs font-semibold text-rose-600 flex items-center gap-1.5 bg-rose-50 p-2.5 rounded-xl border border-rose-200">
-                  <span>⚠</span>
-                  <span>{synthError}</span>
-                </p>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">
-                {synthPlacement === 'replace'
-                  ? tc('synth.replaceNote')
-                  : tc('synth.appendNote')}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowSynthesizer(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-xs rounded-xl cursor-pointer transition-colors"
-                >
-                  {tc('dialog.cancel')}
-                </button>
-                <button
-                  onClick={handleRunSynthesizer}
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{tc('synth.run')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <SynthesizerDialog draft={synthDraft} setDraft={setSynthDraft} onBuild={buildSynthesizedExpression} onClose={() => setShowSynthesizer(false)} />
       )}
       {/* Keyboard Shortcuts Guide Modal */}
       {showShortcutsModal && (
@@ -10815,398 +10337,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       )}
 
       {showSubcircuitModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-blue-100 text-blue-700 rounded-2xl shadow-xs">
-                  <Package className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-800 text-base flex items-center gap-2">
-                    {tc('packager.title')}
-                    <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-mono font-bold rounded-full">
-                      {tc('packager.badge')}
-                    </span>
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {tc('packager.subtitle')}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowSubcircuitModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-              {components.length === 0 ? (
-                <div className="text-center py-12 px-4 space-y-3">
-                  <div className="w-14 h-14 bg-slate-100 rounded-3xl flex items-center justify-center mx-auto text-slate-400">
-                    <Package className="w-7 h-7" />
-                  </div>
-                  <h4 className="font-bold text-slate-700 text-sm">{tc('packager.emptyTitle')}</h4>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    {tc('packager.emptyBody')}
-                  </p>
-                </div>
-              ) : (
-                <>
-                  {/* IC Configuration Fields */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        {tc('packager.name')}
-                      </label>
-                      <input
-                        type="text"
-                        value={subcircuitName}
-                        onChange={(e) => setSubcircuitName(e.target.value.toUpperCase())}
-                        placeholder={tc('packager.namePh')}
-                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl font-mono font-bold text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                        {tc('packager.desc')}
-                      </label>
-                      <input
-                        type="text"
-                        value={subcircuitDesc}
-                        onChange={(e) => setSubcircuitDesc(e.target.value)}
-                        placeholder={tc('packager.descPh')}
-                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Circuit Analysis Stats */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl text-center">
-                      <div className="text-emerald-700 text-lg font-mono font-extrabold">
-                        {subcircuitAnalysis.inputs.length}
-                      </div>
-                      <div className="text-[10.5px] font-bold text-emerald-800">{tc('packager.inPorts')}</div>
-                      <div className="text-[9px] text-emerald-600">{tc('packager.inKinds')}</div>
-                    </div>
-                    <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-2xl text-center">
-                      <div className="text-blue-700 text-lg font-mono font-extrabold">
-                        {subcircuitAnalysis.outputs.length}
-                      </div>
-                      <div className="text-[10.5px] font-bold text-blue-800">{tc('packager.outPorts')}</div>
-                      <div className="text-[9px] text-blue-600">{tc('packager.outKinds')}</div>
-                    </div>
-                    <div className="p-3 bg-indigo-50/70 border border-indigo-200/80 rounded-2xl text-center">
-                      <div className="text-indigo-700 text-lg font-mono font-extrabold">
-                        {subcircuitAnalysis.internalCount}
-                      </div>
-                      <div className="text-[10.5px] font-bold text-indigo-800">{tc('packager.internal')}</div>
-                      <div className="text-[9px] text-indigo-600">{tc('packager.internalHint')}</div>
-                    </div>
-                    <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-center">
-                      <div className="text-amber-700 text-lg font-mono font-extrabold">
-                        {subcircuitAnalysis.wireCount}
-                      </div>
-                      <div className="text-[10.5px] font-bold text-amber-800">{tc('packager.wires')}</div>
-                      <div className="text-[9px] text-amber-600">{tc('packager.wiresHint')}</div>
-                    </div>
-                  </div>
-
-                  {/* Live Chip Packaging Preview */}
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                      <Cpu className="w-4 h-4 text-blue-600" />
-                      <span>{tc('packager.preview')}</span>
-                    </h4>
-
-                    <div className="p-6 bg-slate-900 rounded-2xl border border-slate-800 flex items-center justify-center min-h-[160px] shadow-inner">
-                      <div className="flex items-center gap-3">
-                        {/* Input Pins on the left */}
-                        <div className="flex flex-col gap-2">
-                          {subcircuitAnalysis.inputs.length === 0 ? (
-                            <span className="text-[10px] text-slate-500 italic">{tc('packager.noInputs')}</span>
-                          ) : (
-                            subcircuitAnalysis.inputs.map((port) => (
-                              <div key={port.id} className="flex items-center gap-1.5">
-                                <span className="px-2 py-0.5 bg-emerald-950 text-emerald-400 border border-emerald-800 rounded text-[10px] font-mono font-bold">
-                                  {port.name}
-                                  {(port.width ?? 1) > 1 && <span className="text-emerald-200/80 font-semibold">[{port.width}]</span>}
-                                </span>
-                                <div className="w-4 h-0.5 bg-emerald-500" />
-                              </div>
-                            ))
-                          )}
-                        </div>
-
-                        {/* Chip Box */}
-                        <div className="w-44 py-5 px-4 bg-slate-800 border-2 border-indigo-500/70 rounded-xl text-center shadow-lg relative flex flex-col items-center">
-                          <div className="w-6 h-2 bg-slate-900 rounded-b-full border border-slate-700 -mt-5 mb-2" />
-                          <div className="font-mono font-black text-indigo-300 text-sm tracking-wider">
-                            {subcircuitName.trim() || 'CUSTOM_IC'}
-                          </div>
-                          <div className="text-[9px] text-slate-400 font-mono mt-0.5">
-                            {subcircuitAnalysis.inputs.length} IN / {subcircuitAnalysis.outputs.length} OUT
-                          </div>
-                          <div className="text-[8px] text-indigo-400 font-mono mt-2 uppercase tracking-widest border border-indigo-900/60 bg-indigo-950/50 px-2 py-0.5 rounded">
-                            SUBCIRCUIT BLOCK
-                          </div>
-                        </div>
-
-                        {/* Output Pins on the right */}
-                        <div className="flex flex-col gap-2">
-                          {subcircuitAnalysis.outputs.length === 0 ? (
-                            <span className="text-[10px] text-slate-500 italic">{tc('packager.noOutputs')}</span>
-                          ) : (
-                            subcircuitAnalysis.outputs.map((port) => (
-                              <div key={port.id} className="flex items-center gap-1.5">
-                                <div className="w-4 h-0.5 bg-blue-500" />
-                                <span className="px-2 py-0.5 bg-blue-950 text-blue-400 border border-blue-800 rounded text-[10px] font-mono font-bold">
-                                  {port.name}
-                                  {(port.width ?? 1) > 1 && <span className="text-blue-200/80 font-semibold">[{port.width}]</span>}
-                                </span>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Save to Live Component Library Option */}
-                  <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl border border-blue-200 space-y-3">
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                      <div>
-                        <h5 className="font-extrabold text-xs text-blue-900 flex items-center gap-1.5">
-                          <Package className="w-4 h-4 text-blue-600" />
-                          <span>{tc('packager.addLib')}</span>
-                        </h5>
-                        <p className="text-[11px] text-blue-700/80 mt-0.5">
-                          {tc('packager.addLibBody')}
-                        </p>
-                      </div>
-                      <button
-                        onClick={handleSaveSubcircuitToLibrary}
-                        className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2 transition-colors shrink-0"
-                      >
-                        <Plus className="w-4 h-4" />
-                        <span>{tc('packager.saveLib')}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Export Options */}
-                  <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-3">
-                    <h5 className="font-bold text-xs text-slate-800">{tc('packager.export')}</h5>
-                    <div className="flex flex-wrap gap-2.5">
-                      <button
-                        onClick={handleExportSubcircuitJSON}
-                        className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center gap-2 transition-colors"
-                      >
-                        <Download className="w-4 h-4" />
-                        <span>{tc('packager.download')}</span>
-                      </button>
-
-                      <button
-                        onClick={handleCopySubcircuitJSON}
-                        className="px-4 py-2.5 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs cursor-pointer flex items-center gap-2 transition-colors"
-                      >
-                        {subcircuitCopied ? (
-                          <>
-                            <Check className="w-4 h-4 text-emerald-600" />
-                            <span className="text-emerald-700">{tc('packager.copied')}</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-4 h-4 text-slate-500" />
-                            <span>{tc('packager.copy')}</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">
-                {tc('packager.footer')}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowSubcircuitModal(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-xs rounded-xl cursor-pointer transition-colors"
-                >
-                  {tc('dialog.close')}
-                </button>
-                {components.length > 0 && (
-                  <button
-                    onClick={handleSaveSubcircuitToLibrary}
-                    className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs flex items-center gap-1.5"
-                  >
-                    <Package className="w-4 h-4" />
-                    <span>{tc('packager.saveUse')}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <SubcircuitPackDialog subcircuitName={subcircuitName} setSubcircuitName={setSubcircuitName} subcircuitDesc={subcircuitDesc} setSubcircuitDesc={setSubcircuitDesc} components={components} wires={wires} packagingTarget={packagingTarget} onSave={handleSaveSubcircuitToLibrary} onClose={() => setShowSubcircuitModal(false)} />
       )}
 
       {/* HDL Code Generator Modal (Verilog & VHDL) */}
       {showHdlModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-emerald-100 text-emerald-700 rounded-2xl shadow-xs">
-                  <FileCode className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-800 text-base flex items-center gap-2">
-                    {tc('hdlGen.title')}
-                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-mono font-bold rounded-full">
-                      FPGA & ASIC Ready
-                    </span>
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {tc('hdlGen.subtitle')}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowHdlModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Language Switcher & Action Toolbar */}
-            <div className="p-4 bg-slate-100/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 text-xs shadow-2xs">
-                <button
-                  onClick={() => {
-                    setHdlActiveTab('verilog');
-                    setHdlLang('verilog');
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
-                    hdlActiveTab === 'verilog'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  Verilog HDL (.v)
-                </button>
-                <button
-                  onClick={() => {
-                    setHdlActiveTab('vhdl');
-                    setHdlLang('vhdl');
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
-                    hdlActiveTab === 'vhdl'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  VHDL (.vhd)
-                </button>
-                <button
-                  onClick={() => setHdlActiveTab('fpga')}
-                  className={`px-3.5 py-1.5 rounded-lg font-mono font-bold transition-all cursor-pointer ${
-                    hdlActiveTab === 'fpga'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-                >
-                  {tFpga('hdl.tab')}
-                </button>
-              </div>
-
-              {hdlActiveTab === 'fpga' ? null : (
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleCopyHdlCode}
-                    className="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                  >
-                    {hdlCopied ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700 font-bold">{tc('hdlGen.copied')}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-slate-500" />
-                        <span>{tc('hdlGen.copy')}</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={() => handleDownloadTestbench(hdlLang === 'verilog' ? 'verilog' : 'vhdl')}
-                    className="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                    title={tc('hdlGen.tbTip')}
-                  >
-                    <FlaskConical className="w-3.5 h-3.5 text-violet-500" />
-                    <span>{tc('hdlGen.tbDownload')}</span>
-                  </button>
-
-                  <button
-                    onClick={handleDownloadHdlFile}
-                    className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>{hdlLang === 'verilog' ? tc('hdlGen.downloadVerilog') : tc('hdlGen.downloadVhdl')}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Code Display Area */}
-            {hdlActiveTab === 'fpga' ? (
-              <HdlFpgaTab
-                circuitName={currentCircuitName}
-                components={components}
-                wires={wires}
-                mapping={fpgaMappings[activeSheetId] ?? null}
-                defaultClockHz={clockHz}
-                onOpenMap={() => setShowFpgaDialog(true)}
-                onGoToPart={goToFpgaPart}
-                onDownload={downloadTextFile}
-                onToast={showToast}
-              />
-            ) : (
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-950">
-                <pre className="font-mono text-xs text-emerald-300 leading-relaxed whitespace-pre selection:bg-emerald-700 selection:text-white">
-                  <code>{shownHdlCode}</code>
-                </pre>
-              </div>
-            )}
-
-            {/* Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-xs text-slate-500 font-medium">
-                {hdlActiveTab === 'fpga'
-                  ? tFpga('hdl.footer')
-                  : tc('hdlGen.footer')}
-              </span>
-              <button
-                onClick={() => setShowHdlModal(false)}
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs"
-              >
-                {tc('dialog.close')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <HdlDialog hdlLang={hdlLang} setHdlLang={setHdlLang} hdlActiveTab={hdlActiveTab} setHdlActiveTab={setHdlActiveTab} currentCircuitName={currentCircuitName} components={components} wires={wires} fpgaMapping={fpgaMappings[activeSheetId] ?? null} clockHz={clockHz} onOpenFpgaMap={() => setShowFpgaDialog(true)} goToFpgaPart={goToFpgaPart} downloadTextFile={downloadTextFile} handleDownloadTestbench={handleDownloadTestbench} showToast={showToast} onClose={() => setShowHdlModal(false)} />
       )}
 
 
@@ -11351,237 +10487,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       {/* FSM State Machine Synthesizer Modal */}
       {showFsmModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-pink-50 to-rose-50">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-pink-600 text-white rounded-2xl shadow-xs">
-                  <Workflow className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">
-                    {tc('fsm.title')}
-                  </h3>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {tc('fsm.subtitle')}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowFsmModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="p-6 space-y-4 overflow-y-auto flex-1">
-              {/* Presets */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-700">{tc('fsm.presets')}</label>
-                <div className="flex gap-2 flex-wrap">
-                  {FSM_PRESETS.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => {
-                        setFsmSelectedPreset(p.id);
-                        setFsmStates(p.states.map((st) => ({ ...st })));
-                        setFsmTransitions(p.transitions.map((t) => ({ ...t })));
-                        showToast(tc('fsm.presetLoaded', { name: p.name }));
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                        fsmSelectedPreset === p.id
-                          ? 'bg-pink-600 text-white border-pink-700 shadow-xs'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border-slate-300'
-                      }`}
-                    >
-                      {p.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {fsmSelectedPreset !== 'custom' && (
-                <p className="text-[11px] text-slate-500 -mt-2">
-                  {FSM_PRESETS.find((p) => p.id === fsmSelectedPreset)?.description}
-                </p>
-              )}
-
-              {/* States and Transitions Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* States Table */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">{tc('fsm.states')}</span>
-                    <button
-                      onClick={handleFsmAddState}
-                      disabled={fsmStates.length >= 4}
-                      className="px-2 py-0.5 rounded-lg text-[11px] font-bold border border-pink-300 text-pink-700 bg-pink-50 hover:bg-pink-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                      title={fsmStates.length >= 4 ? tc('fsm.maxStates') : tc('fsm.addStateTip')}
-                    >
-                      {tc('fsm.addState')}
-                    </button>
-                  </div>
-                  <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-inner max-h-48 overflow-y-auto">
-                    <table className="w-full text-xs font-mono">
-                      <thead className="bg-slate-100 text-slate-600 text-[10.5px]">
-                        <tr>
-                          <th className="p-2 text-left">{tc('fsm.colState')}</th>
-                          <th className="p-2 text-center">{tc('fsm.colCode')}</th>
-                          <th className="p-2" />
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {fsmStates.map((s) => (
-                          <tr key={s.id} className="hover:bg-pink-50/30">
-                            <td className="p-1.5">
-                              <input
-                                value={s.name}
-                                onChange={(e) => handleFsmEditState(s.id, { name: e.target.value })}
-                                className="w-full px-1.5 py-0.5 rounded border border-slate-200 font-bold text-slate-800 bg-white focus:outline-none focus:border-pink-400"
-                              />
-                            </td>
-                            <td className="p-1.5 text-center">
-                              <select
-                                value={s.code}
-                                onChange={(e) => handleFsmEditState(s.id, { code: e.target.value })}
-                                className="px-1 py-0.5 bg-pink-100 text-pink-800 rounded font-black border border-pink-200 cursor-pointer"
-                              >
-                                {['00', '01', '10', '11']
-                                  .filter((c) => c === s.code || !fsmStates.some((o) => o.code === c))
-                                  .map((c) => (
-                                    <option key={c} value={c}>
-                                      {c}
-                                    </option>
-                                  ))}
-                              </select>
-                            </td>
-                            <td className="p-1.5 text-center">
-                              <button
-                                onClick={() => handleFsmRemoveState(s.id)}
-                                disabled={fsmStates.length <= 1}
-                                className="p-0.5 text-slate-400 hover:text-rose-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                                title={tc('fsm.removeState')}
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className="text-[10.5px] text-slate-500 leading-snug">
-                    {tc('fsm.resetNote', { name: fsmStates[0]?.name ?? '' })}
-                  </p>
-                </div>
-
-                {/* Transitions Table: one row per state and input value */}
-                <div className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700 block">
-                    {tc('fsm.transitions')}
-                  </span>
-                  <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-inner max-h-48 overflow-y-auto">
-                    <table className="w-full text-xs font-mono">
-                      <thead className="bg-slate-100 text-slate-600 text-[10.5px]">
-                        <tr>
-                          <th className="p-2 text-center">{tc('fsm.colCurrent')}</th>
-                          <th className="p-2 text-center">X</th>
-                          <th className="p-2 text-center">{tc('fsm.colNext')}</th>
-                          <th className="p-2 text-center">Z</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {fsmStates.flatMap((s) =>
-                          ([0, 1] as const).map((x) => {
-                            const t = fsmTransitions.find((tr) => tr.fromStateId === s.id && tr.inputX === x);
-                            const toId = t && fsmStates.some((o) => o.id === t.toStateId) ? t.toStateId : fsmStates[0].id;
-                            return (
-                              <tr key={`${s.id}_${x}`} className="hover:bg-pink-50/30">
-                                <td className="p-1.5 text-center font-bold text-slate-700">{s.code}</td>
-                                <td className="p-1.5 text-center text-pink-700 font-bold">{x}</td>
-                                <td className="p-1.5 text-center">
-                                  <select
-                                    value={toId}
-                                    onChange={(e) => handleFsmEditTransition(s.id, x, { toStateId: e.target.value })}
-                                    className="px-1 py-0.5 rounded border border-slate-200 font-bold text-slate-800 bg-white cursor-pointer max-w-[7.5rem]"
-                                  >
-                                    {fsmStates.map((o) => (
-                                      <option key={o.id} value={o.id}>
-                                        {o.code} {o.name}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="p-1.5 text-center">
-                                  <button
-                                    onClick={() => handleFsmEditTransition(s.id, x, { outputZ: t?.outputZ === 1 ? 0 : 1 })}
-                                    className={`w-7 py-0.5 rounded font-bold border cursor-pointer ${
-                                      t?.outputZ === 1
-                                        ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
-                                        : 'bg-white text-slate-400 border-slate-200'
-                                    }`}
-                                    title={tc('fsm.toggleZ')}
-                                  >
-                                    {t?.outputZ === 1 ? 1 : 0}
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-
-              {/* FSM Synthesis Formula Preview Card */}
-              <div className="p-4 bg-pink-50/70 border border-pink-200 rounded-2xl space-y-1.5">
-                <span className="text-[10px] font-bold text-pink-800 uppercase tracking-wider block">
-                  {tc('fsm.equations')}
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-xs">
-                  <div className="p-2 bg-white rounded-xl border border-pink-200 text-slate-800">
-                    <strong className="text-pink-700">D1 =</strong> {fsmEquations ? fsmEquations.d1 : '—'}
-                  </div>
-                  <div className="p-2 bg-white rounded-xl border border-pink-200 text-slate-800">
-                    <strong className="text-pink-700">D0 =</strong> {fsmEquations ? fsmEquations.d0 : '—'}
-                  </div>
-                  <div className="p-2 bg-white rounded-xl border border-pink-200 text-slate-800">
-                    <strong className="text-emerald-700">Z =</strong> {fsmEquations ? fsmEquations.z : '—'}
-                  </div>
-                </div>
-                {fsmProblem && <p className="text-[11px] font-bold text-rose-600">⚠ {fsmProblem}</p>}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">
-                {tc('fsm.footer')}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowFsmModal(false)}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-xs rounded-xl cursor-pointer transition-colors"
-                >
-                  {tc('dialog.cancel')}
-                </button>
-                <button
-                  onClick={handleSynthesizeFSM}
-                  disabled={!!fsmProblem}
-                  className="px-5 py-2 disabled:opacity-50 disabled:cursor-not-allowed bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs flex items-center gap-1.5"
-                >
-                  <Workflow className="w-3.5 h-3.5" />
-                  <span>{tc('fsm.draw')}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <FsmDialog fsmStates={fsmStates} setFsmStates={setFsmStates} fsmTransitions={fsmTransitions} setFsmTransitions={setFsmTransitions} fsmSelectedPreset={fsmSelectedPreset} setFsmSelectedPreset={setFsmSelectedPreset} handleSynthesizeFSM={handleSynthesizeFSM} showToast={showToast} onClose={() => setShowFsmModal(false)} />
       )}
       {/* Spotlight Command Palette (Ctrl + K) */}
       {showCommandPalette && (
