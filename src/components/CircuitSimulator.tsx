@@ -48,7 +48,6 @@ import type {
   CircuitPin,
   ComponentCategory,
   CircuitAnnotation,
-  TruthTableEntry,
   TruthTableData,
   CircuitPreset,
 } from '../types/circuit';
@@ -83,10 +82,9 @@ import {
   subcircuitLayoutOf,
 } from '../utils/componentModel';
 import { CIRCUIT_PRESETS } from '../presets';
-import { generateTruthTable, applyTruthTableInputs, truthTableColumnTerms } from '../logic/truthTable';
+import { generateTruthTable, applyTruthTableInputs } from '../logic/truthTable';
 import { generateBooleanExpressions, getInputSignalNames, isInputVariable } from '../logic/expressions';
 import { synthesizeCircuitFromBooleanExpression } from '../logic/synthesis';
-import { minimizeBooleanExpression } from '../logic/minimize';
 import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, toneGeneratorSamples, toneGeneratorSounding, getToneGeneratorConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup, variantsAfterBase } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
@@ -147,6 +145,12 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
+import { StatsDialog } from './dialogs/StatsDialog';
+import { TruthTableDialog } from './dialogs/TruthTableDialog';
+import { RenameDialog, type LabelPos } from './dialogs/RenameDialog';
+import { SpotlightDialog, type PaletteItem } from './dialogs/SpotlightDialog';
+import { TestbenchDialog } from './dialogs/TestbenchDialog';
+import { ShortcutsDialog } from './dialogs/ShortcutsDialog';
 import DatasheetModal from './datasheets/DatasheetModal';
 import { PRESET_CATEGORIES, presetCategoryInfo, type PresetCategory } from '../presets/categories';
 
@@ -201,7 +205,7 @@ import {
 import { GatesDialog, besidePoint, hdlGatesText, placeGates, probeInstance, staleICs, type GatesDialogRequest, type GatesPlaceRequest } from '../hdlGates';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
 import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
-import { joinKMapVarNames, solveKMap } from '../utils/kmapSolver';
+import { solveKMap } from '../utils/kmapSolver';
 import { generateVCD, type WaveformValue } from '../utils/vcdGenerator';
 import {
   CHRONO_DEFAULT_LIMIT,
@@ -225,7 +229,6 @@ import { ChronogramPanel } from './ChronogramPanel';
 import { useChronoLogFile } from './useChronoLogFile';
 import { useTranslation } from 'react-i18next';
 import { tc } from './canvasText';
-import { te } from '../utils/engineText';
 import i18n, { SUPPORTED_LANGUAGES } from '../i18n';
 import MemoryHexEditor from './MemoryHexEditor';
 
@@ -346,37 +349,6 @@ export interface CircuitSheet {
 const pinDotFill = (v: SignalValue): string =>
   v === 1 ? '#16a34a' : v === 'E' ? '#ef4444' : v === 'Z' || v === 'X' ? '#4f46e5' : '#64748b';
 
-
-// Header cells over the truth-table columns: one spanning the bits of each wide part (A[7..0]), an
-// empty one over each run of 1-bit columns
-const truthColumnGroups = (cols: TruthTableData['inputs']): { label: string; span: number }[] => {
-  const out: { label: string; span: number; key: string }[] = [];
-  cols.forEach((c) => {
-    const key = c.group !== undefined ? `g:${c.compId}:${c.group}` : '';
-    const last = out[out.length - 1];
-    if (last && last.key === key) last.span++;
-    else out.push({ key, span: 1, label: c.group !== undefined ? `${c.group}[${(c.width ?? 1) - 1}..0]` : '' });
-  });
-  return out;
-};
-
-// Truth-table / K-map cell: hover text and colour of the non-binary entries
-const truthEntryTitle = (v: TruthTableEntry): string | undefined =>
-  v === 'E'
-    ? tc('truth.entryConflict')
-    : v === '@'
-    ? tc('truth.entryOscillation')
-    : v === '-'
-    ? tc('truth.entryUndefined')
-    : undefined;
-const truthEntryTextClass = (v: TruthTableEntry): string =>
-  v === 1
-    ? 'text-emerald-700 font-extrabold'
-    : v === 'E' || v === '@'
-    ? 'text-red-600 font-extrabold'
-    : v === '-'
-    ? 'text-indigo-500 font-bold'
-    : 'text-slate-400';
 
 // Probe display bases
 
@@ -632,8 +604,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Command Palette / Spotlight Quick Search (Ctrl+K)
   const [showCommandPalette, setShowCommandPalette] = useState<boolean>(false);
-  const [paletteQuery, setPaletteQuery] = useState<string>('');
-  const [paletteIndex, setPaletteIndex] = useState<number>(0);
 
   // Palette horizontal scroll track ref & helper (Fixed non-jumping toolbar)
   const paletteScrollRef = useRef<HTMLDivElement | null>(null);
@@ -793,8 +763,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Rename modal state
   const [renameModalCompId, setRenameModalCompId] = useState<string | null>(null);
-  const [renameInputVal, setRenameInputVal] = useState<string>('');
-  const [renameLabelPos, setRenameLabelPos] = useState<'top' | 'bottom' | 'center' | 'hidden'>('bottom');
 
   // Circuit Statistics & CMOS Transistor Report Modal state
   const [showStatsModal, setShowStatsModal] = useState<boolean>(false);
@@ -804,24 +772,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const report = analyzeCircuit(components, wires);
     setStatsReport(report);
     setShowStatsModal(true);
-  };
-
-  const handleCopyStatsReport = () => {
-    if (!statsReport) return;
-    const lines = [
-      tc('stats.title'),
-      tc('stats.totalComponents', { totalComponents: statsReport.totalComponents }),
-      tc('stats.totalTransistors', { totalCMOSTransistors: statsReport.totalCMOSTransistors }),
-      tc('stats.criticalPath', { criticalPathDepth: statsReport.criticalPathDepth }),
-      tc('stats.io', { inputCount: statsReport.inputCount, outputCount: statsReport.outputCount }),
-      tc('stats.kinds', { combinationalCount: statsReport.combinationalCount, sequentialCount: statsReport.sequentialCount }),
-      tc('stats.totalWires', { totalWires: statsReport.totalWires }),
-      ``,
-      tc('stats.breakdown'),
-      ...statsReport.breakdown.map((b) => tc('stats.breakdownRow', { gateType: b.gateType, units: b.count, transistorsPerUnit: b.transistorsPerUnit, totalTransistors: b.totalTransistors })),
-    ];
-    navigator.clipboard.writeText(lines.join('\n'));
-    showToast(tc('toast.statsCopied'));
   };
 
   // Boolean Logic Synthesizer Modal state (Boole İfadesinden ve Doğruluk Tablosundan Devre Sentezi)
@@ -3841,6 +3791,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     showToast(tc('toast.csvDownloaded'));
   };
 
+  // A circuit synthesised from the truth table's minimal expression replaces the canvas, as one undo step
+  const placeSynthesizedCircuit = (nextComps: CircuitComponentInstance[], nextWires: CircuitWire[]) => {
+    recordHistory();
+    commitCircuit(nextComps, nextWires);
+    setSelectedCompIds([]);
+    setSelectedWireIds([]);
+    setShowTruthTable(false);
+    playSwitchSound(true);
+  };
+
   // Open a project or circuit file of this program (.json)
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -4818,8 +4778,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return;
     }
     setRenameModalCompId(selectedCompId);
-    setRenameInputVal(comp.label || '');
-    setRenameLabelPos(comp.state.labelPos || 'bottom');
   }, [selectedCompId, components, focusTextBox]);
 
   // Double-click component handler: drill down to subcircuit sheet or open rename modal
@@ -4887,15 +4845,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       setRenameModalCompId(comp.id);
-      setRenameInputVal(comp.label || '');
-      setRenameLabelPos(comp.state.labelPos || 'bottom');
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sheets, handleSwitchSheet, showToast, openTerminalWindow, focusTextBox]
   );
 
   // Save Renamed Label & Position
-  const handleSaveRename = () => {
+  const handleSaveRename = (label: string, labelPos: LabelPos) => {
     if (!renameModalCompId) return;
     recordHistory();
     setComponents((prev) =>
@@ -4904,8 +4860,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           ? {
               ...c,
               // a part whose label is fixed (its HDL name) keeps it, as in the attribute panel
-              label: partFixedLabel(c.type) !== undefined ? c.label : renameInputVal.trim(),
-              state: { ...c.state, labelPos: renameLabelPos },
+              label: partFixedLabel(c.type) !== undefined ? c.label : label.trim(),
+              state: { ...c.state, labelPos },
             }
           : c
       )
@@ -5307,8 +5263,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) || e.key === '/') {
         e.preventDefault();
         setShowCommandPalette((prev) => !prev);
-        setPaletteQuery('');
-        setPaletteIndex(0);
         return;
       }
 
@@ -6151,21 +6105,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return { inputs, outputs };
   }, [components]);
 
-  // Filtered Components & Sheets for Command Palette (Ctrl+K). Rebuilt on every render: the actions close
-  // over the current circuit, and a memoised list kept handlers that appended to a stale component list. Built only
-  // while the palette is open: the catalog's names and descriptions are translated on every read, which cost a tenth of
-  // each frame of a running clock
-  const filteredPaletteItems = (() => {
-    if (!showCommandPalette) return [];
-    const q = paletteQuery.toLocaleLowerCase('tr').trim();
+  // Filtered Components & Sheets for Command Palette (Ctrl+K). The palette dialog calls this on every render: the
+  // actions close over the current circuit, and a memoised list kept handlers that appended to a stale component list.
+  // Built only while the palette is open: the catalog's names and descriptions are translated on every read, which
+  // cost a tenth of each frame of a running clock
+  const paletteItemsFor = (query: string): PaletteItem[] => {
+    const q = query.toLocaleLowerCase('tr').trim();
     const has = (text: string | undefined) => !!text && text.toLocaleLowerCase('tr').includes(q);
-    const items: {
-      id: string;
-      title: string;
-      description: string;
-      tag: string;
-      action: () => void;
-    }[] = [];
+    const items: PaletteItem[] = [];
 
     // 1. Standard Components
     Object.values(COMPONENT_CATALOG).forEach((meta) => {
@@ -6228,12 +6175,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
 
     return items;
-  })();
-  const paletteActiveIdx = Math.min(paletteIndex, Math.max(0, filteredPaletteItems.length - 1));
-  const runPaletteItem = (item: (typeof filteredPaletteItems)[number] | undefined) => {
-    if (!item) return;
-    item.action();
-    setShowCommandPalette(false);
   };
 
   // DESKTOP EDA: Toolbox Groups for Left Explorer Panel
@@ -8245,11 +8186,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
             {/* Spotlight / Command Palette */}
             <button
-              onClick={() => {
-                setShowCommandPalette(true);
-                setPaletteQuery('');
-                setPaletteIndex(0);
-              }}
+              onClick={() => setShowCommandPalette(true)}
               className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-medium flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs border border-slate-700"
               title={tc('webbar.searchTip')}
             >
@@ -10460,535 +10397,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       {/* Truth Table Modal */}
       {showTruthTable && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-6 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-blue-50 text-blue-700 rounded-2xl border border-blue-200">
-                  <Table className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-lg">{tc('truth.title')}</h3>
-                  <p className="text-xs text-slate-500">{tc('truth.subtitle')}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                {/* Export CSV Button */}
-                <button
-                  onClick={handleExportTruthTableCSV}
-                  className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold border border-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                  title={tc('truth.csvTip')}
-                >
-                  <Download className="w-3.5 h-3.5 text-blue-600" />
-                  <span className="hidden sm:inline">{tc('truth.csv')}</span>
-                </button>
-
-                {/* Tabs */}
-                <div className="flex items-center gap-1 bg-slate-200/80 p-1 rounded-xl text-xs font-semibold">
-                  <button
-                    onClick={() => setTruthModalTab('table')}
-                    className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                      truthModalTab === 'table' ? 'bg-white text-blue-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tc('truth.tabTable')}
-                  </button>
-                  <button
-                    onClick={() => setTruthModalTab('kmap')}
-                    className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                      truthModalTab === 'kmap' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {tc('truth.tabKmap')}
-                  </button>
-                </div>
-                <button
-                  onClick={() => setShowTruthTable(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto flex-1">
-              {!truthTableData || truthTableData.inputs.length === 0 ? (
-                <div className="p-8 text-center text-slate-500 text-sm space-y-2">
-                  <p className="font-semibold text-slate-700">{tc('truth.noAnalysis')}</p>
-                  {truthTableData?.notes?.map((n) => (
-                    <p key={n} className="text-amber-800">⚠ {n}</p>
-                  ))}
-                  <p>{tc('truth.needLead')}<strong>{tc('truth.needSwitch')}</strong>{tc('truth.needTail')}</p>
-                </div>
-              ) : truthModalTab === 'table' ? (
-                <div className="space-y-4">
-                  {truthTableData.notes && truthTableData.notes.length > 0 && (
-                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-[11px] text-amber-900 space-y-1">
-                      {truthTableData.notes.map((n) => (
-                        <p key={n}>⚠ {n}</p>
-                      ))}
-                    </div>
-                  )}
-                  {/* Derived Boolean Expressions */}
-                  {truthTableData.booleanExpressions && Object.keys(truthTableData.booleanExpressions).length > 0 && (
-                    <div className="p-4 bg-indigo-50/70 border border-indigo-200 rounded-2xl space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-indigo-900 uppercase tracking-wider">
-                        <Cpu className="w-4 h-4 text-indigo-600" />
-                        <span>{tc('truth.derived')}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-2.5">
-                        {Object.entries(truthTableData.booleanExpressions).map(([outName, expr]) => (
-                          <div
-                            key={outName}
-                            className="bg-white px-3 py-1.5 rounded-xl border border-indigo-200 shadow-2xs font-mono text-xs flex items-center gap-2"
-                          >
-                            <span className="font-bold text-indigo-700">{outName}</span>
-                            <span className="text-slate-400">=</span>
-                            <span className="font-extrabold text-slate-900 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
-                              {expr}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="overflow-x-auto border border-slate-200 rounded-2xl">
-                    <table className="w-full text-center border-collapse text-xs">
-                      <thead>
-                        {/* Parts wider than 1 bit: their name over their bit columns (A[7..0]) */}
-                        {[...truthTableData.inputs, ...truthTableData.outputs].some((c) => c.group) && (
-                          <tr className="bg-slate-50 border-b border-slate-200">
-                            {truthColumnGroups(truthTableData.inputs).map((g, idx) => (
-                              <th
-                                key={`gi${idx}`}
-                                colSpan={g.span}
-                                className="py-1 px-2 font-mono font-bold text-[10px] text-blue-800 border-r border-slate-200"
-                              >
-                                {g.label}
-                              </th>
-                            ))}
-                            {truthColumnGroups(truthTableData.outputs).map((g, idx) => (
-                              <th
-                                key={`go${idx}`}
-                                colSpan={g.span}
-                                className="py-1 px-2 font-mono font-bold text-[10px] text-emerald-800 border-r border-slate-200"
-                              >
-                                {g.label}
-                              </th>
-                            ))}
-                            <th colSpan={2} />
-                          </tr>
-                        )}
-                        <tr className="bg-slate-100/80 border-b border-slate-200">
-                          {truthTableData.inputs.map((inp, idx) => (
-                            <th key={idx} className="py-2.5 px-3 font-mono font-bold text-blue-700 border-r border-slate-200">
-                              {inp.name}
-                            </th>
-                          ))}
-                          {truthTableData.outputs.map((out, idx) => (
-                            <th key={idx} className="py-2.5 px-3 font-mono font-bold text-emerald-700 border-r border-slate-200 last:border-r-0">
-                              {out.name}
-                            </th>
-                          ))}
-                          <th className="py-2.5 px-3 font-semibold text-slate-500">{tc('truth.colState')}</th>
-                          <th className="py-2.5 px-2 font-semibold text-slate-500">{tc('truth.colApply')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 font-mono">
-                        {truthTableData.rows.map((row, rIdx) => (
-                          <tr
-                            key={rIdx}
-                            className={`transition-colors ${
-                              row.isCurrentState ? 'bg-emerald-50/90 font-bold' : 'hover:bg-slate-50'
-                            }`}
-                          >
-                            {row.inputValues.map((v, cIdx) => (
-                              <td key={cIdx} className="py-2 px-3 border-r border-slate-100">
-                                <span className={v === 1 ? 'text-blue-700 font-extrabold' : 'text-slate-400'}>
-                                  {v}
-                                </span>
-                              </td>
-                            ))}
-                            {row.outputValues.map((v, cIdx) => (
-                              <td
-                                key={cIdx}
-                                title={truthEntryTitle(v)}
-                                className={`py-2 px-3 border-r border-slate-100 last:border-r-0 ${
-                                  v === 'E' || v === '@' ? 'bg-red-100' : ''
-                                }`}
-                              >
-                                <span className={truthEntryTextClass(v)}>{v}</span>
-                              </td>
-                            ))}
-                            <td className="py-2 px-3">
-                              {row.isCurrentState ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-emerald-100 text-emerald-800">
-                                  {tc('truth.live')}
-                                </span>
-                              ) : (
-                                <span className="text-slate-300">-</span>
-                              )}
-                            </td>
-                            <td className="py-2 px-2">
-                              <button
-                                onClick={() => {
-                                  handleApplyInputsFromKMap(row.inputValues.map((v) => (v === 1 ? 1 : 0)), truthTableData.inputs);
-                                  showToast(tc('truth.applied', { index: rIdx, bits: row.inputValues.join('') }));
-                                }}
-                                className="px-2 py-0.5 text-[10px] font-sans font-bold bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white rounded-md border border-blue-200 transition-colors cursor-pointer"
-                                title={tc('truth.tryTip')}
-                              >
-                                {tc('truth.try')}
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  <p className="text-[11px] text-slate-500">
-                    {tc('truth.liveNote')}
-                  </p>
-                </div>
-              ) : (
-                /* Karnaugh Map (K-Map) Tab */
-                (() => {
-                  const inputsCount = truthTableData.inputs.length;
-                  const activeOut = truthTableData.outputs[kmapSelectedOutputIdx] || truthTableData.outputs[0];
-                  if (!activeOut) return null;
-
-                  if (inputsCount > 4) {
-                    return (
-                      <div className="p-8 text-center text-slate-600 text-sm space-y-2">
-                        <p className="font-bold text-slate-800">{tc('truth.kmapLimit')}</p>
-                        <p>{tc('truth.kmapLimitBody', { inputs: inputsCount })}</p>
-                        {/* Quine-McCluskey still minimises up to 6 inputs, only the map itself is left out */}
-                        {truthTableData.minimalExpressions && Object.keys(truthTableData.minimalExpressions).length > 0 && (
-                          <div className="mt-4 text-left bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-2">
-                            <span className="font-extrabold text-indigo-950 text-xs block">
-                              {tc('truth.qmMinimal')}
-                            </span>
-                            {truthTableData.outputs.map((out) => {
-                              const m = truthTableData.minimalExpressions?.[out.name];
-                              if (!m) return null;
-                              return (
-                                <div key={out.id} className="font-mono text-xs text-indigo-900 bg-white px-2.5 py-1 rounded-lg border border-indigo-200 break-words">
-                                  <strong>{out.name}</strong> = {m.expression}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }
-
-                  const GRAY_2 = [
-                    { label: '00', vals: [0, 0] },
-                    { label: '01', vals: [0, 1] },
-                    { label: '11', vals: [1, 1] },
-                    { label: '10', vals: [1, 0] },
-                  ];
-
-                  let rowDefs: { label: string; vals: number[] }[] = [];
-                  let colDefs: { label: string; vals: number[] }[] = [];
-                  let rowVarName = '';
-                  let colVarName = '';
-
-                  if (inputsCount === 1) {
-                    rowVarName = truthTableData.inputs[0].name;
-                    colVarName = '';
-                    rowDefs = [{ label: '0', vals: [0] }, { label: '1', vals: [1] }];
-                    colDefs = [{ label: '-', vals: [] }];
-                  } else if (inputsCount === 2) {
-                    rowVarName = truthTableData.inputs[0].name;
-                    colVarName = truthTableData.inputs[1].name;
-                    rowDefs = [{ label: '0', vals: [0] }, { label: '1', vals: [1] }];
-                    colDefs = [{ label: '0', vals: [0] }, { label: '1', vals: [1] }];
-                  } else if (inputsCount === 3) {
-                    rowVarName = truthTableData.inputs[0].name;
-                    colVarName = joinKMapVarNames([truthTableData.inputs[1].name, truthTableData.inputs[2].name]);
-                    rowDefs = [{ label: '0', vals: [0] }, { label: '1', vals: [1] }];
-                    colDefs = GRAY_2;
-                  } else {
-                    rowVarName = joinKMapVarNames([truthTableData.inputs[0].name, truthTableData.inputs[1].name]);
-                    colVarName = joinKMapVarNames([truthTableData.inputs[2].name, truthTableData.inputs[3].name]);
-                    rowDefs = GRAY_2;
-                    colDefs = GRAY_2;
-                  }
-
-                  const { minterms, dontCares } = truthTableColumnTerms(truthTableData.rows, kmapSelectedOutputIdx);
-
-                  return (
-                    <div className="space-y-5">
-                      {/* Output switcher if multiple outputs */}
-                      {truthTableData.outputs.length > 1 && (
-                        <div className="flex items-center gap-2 flex-wrap bg-slate-50 p-2 rounded-2xl border border-slate-200">
-                          <span className="text-xs font-bold text-slate-500 pl-1">{tc('truth.output')}</span>
-                          {truthTableData.outputs.map((out, idx) => (
-                            <button
-                              key={out.id}
-                              onClick={() => setKmapSelectedOutputIdx(idx)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold cursor-pointer transition-colors ${
-                                kmapSelectedOutputIdx === idx
-                                  ? 'bg-indigo-600 text-white shadow-2xs'
-                                  : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
-                              }`}
-                            >
-                              {out.name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* K-Map Matrix Table */}
-                      <div className="flex justify-center p-2">
-                        <div className="inline-block border-2 border-slate-300 rounded-2xl overflow-hidden shadow-xs bg-white">
-                          <table className="border-collapse text-center font-mono">
-                            <thead>
-                              <tr>
-                                <th className="p-3 bg-slate-100 text-slate-700 text-xs font-extrabold border-b-2 border-r-2 border-slate-300">
-                                  <span className="text-indigo-600">{rowVarName}</span> \ <span className="text-cyan-600">{colVarName}</span>
-                                </th>
-                                {colDefs.map((col, cIdx) => (
-                                  <th key={cIdx} className="px-5 py-2.5 bg-slate-100 text-cyan-700 font-black text-xs border-b-2 border-r border-slate-200 last:border-r-0">
-                                    {col.label}
-                                  </th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {rowDefs.map((row, rIdx) => (
-                                <tr key={rIdx}>
-                                  <td className="px-4 py-3 bg-slate-100 text-indigo-700 font-black text-xs border-b border-r-2 border-slate-300 last:border-b-0">
-                                    {row.label}
-                                  </td>
-                                  {colDefs.map((col, cIdx) => {
-                                    const combinedInputs = [...row.vals, ...col.vals];
-                                    const matchingRow = truthTableData.rows.find((r) =>
-                                      r.inputValues.slice(0, inputsCount).every((v, i) => v === combinedInputs[i])
-                                    );
-                                    const val: TruthTableEntry = matchingRow ? matchingRow.outputValues[kmapSelectedOutputIdx] : 0;
-                                    const isErrorCell = val === 'E' || val === '@';
-                                    const isLiveActive = matchingRow ? matchingRow.isCurrentState : false;
-                                    const mIndex = combinedInputs.reduce((acc, bit, idx) => acc + (bit ? Math.pow(2, inputsCount - 1 - idx) : 0), 0);
-
-                                    return (
-                                      <td
-                                        key={cIdx}
-                                        onClick={() => handleApplyInputsFromKMap(combinedInputs, truthTableData.inputs)}
-                                        title={`${truthEntryTitle(val) ? `${truthEntryTitle(val)}\n` : ''}${tc('truth.cellTip', { index: mIndex, rowVar: rowVarName, row: row.label, colVar: colVarName, col: col.label })}`}
-                                        className={`relative px-7 py-5 border-b border-r border-slate-200 last:border-r-0 transition-all cursor-pointer hover:ring-2 hover:ring-indigo-400 hover:z-10 ${
-                                          isLiveActive
-                                            ? `ring-2 ring-blue-500 ring-inset ${isErrorCell ? 'bg-red-100' : 'bg-blue-50/70'}`
-                                            : isErrorCell
-                                            ? 'bg-red-100 hover:bg-red-200'
-                                            : val === 1
-                                            ? 'bg-emerald-50/80 hover:bg-emerald-100 font-black'
-                                            : 'bg-white hover:bg-slate-50'
-                                        }`}
-                                      >
-                                        <span className={`text-base font-black ${val === 1 ? 'text-emerald-600' : truthEntryTextClass(val)}`}>
-                                          {val}
-                                        </span>
-                                        <span className="absolute bottom-1 right-1.5 text-[9px] font-sans text-slate-400 select-none">
-                                          m{mIndex}
-                                        </span>
-                                        {isLiveActive && (
-                                          <span className="absolute top-1 left-1.5 w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping" />
-                                        )}
-                                      </td>
-                                    );
-                                  })}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-
-                      {/* Educational SOP & Minimized Formula */}
-                      <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-3 text-xs">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="font-bold text-indigo-950">{tc('truth.canonicalSop')}</span>
-                          <span className="font-mono font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-lg border border-indigo-200 shadow-2xs">
-                            {activeOut.name} = Σm({minterms.length > 0 ? minterms.join(', ') : '∅'})
-                            {dontCares.length > 0 && ` + d(${dontCares.join(', ')})`}
-                          </span>
-                        </div>
-
-                        {/* Minimal SOP via Quine-McCluskey / K-Map */}
-                        {truthTableData.minimalExpressions?.[activeOut.name] && (
-                          <div className="pt-2 border-t border-indigo-200/60 space-y-2">
-                            <div className="flex items-center justify-between flex-wrap gap-2">
-                              <div>
-                                <span className="font-extrabold text-indigo-950 block">{tc('truth.minimal')}</span>
-                                <span className="text-[11px] text-slate-500">{tc('truth.minimalHint')}</span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono font-black text-indigo-900 bg-white px-3 py-1.5 rounded-xl border border-indigo-300 shadow-xs text-sm">
-                                  {activeOut.name} = {truthTableData.minimalExpressions[activeOut.name].expression}
-                                </span>
-                                {truthTableData.minimalExpressions[activeOut.name].expression !== '0' &&
-                                 truthTableData.minimalExpressions[activeOut.name].expression !== '1' && (
-                                  <button
-                                    onClick={() => {
-                                      try {
-                                        // Synthesise with one-letter variables (input names may be words like
-                                        // "Cin", which the parser would read as C·i·n), then give the
-                                        // switches their real names back
-                                        const outIdx = truthTableData.outputs.findIndex((o) => o.name === activeOut.name);
-                                        const terms = truthTableColumnTerms(truthTableData.rows, outIdx);
-                                        const letters = truthTableData.inputs.map((_, k) => String.fromCharCode(65 + k));
-                                        const expr = minimizeBooleanExpression(letters, terms.minterms, terms.dontCares).expression;
-                                        const synthesized = synthesizeCircuitFromBooleanExpression(expr);
-                                        const renamed = synthesized.components.map((c) => {
-                                          const letter = c.type === 'switch' ? letters.find((l) => c.label === te('expression.input', { name: l })) : undefined;
-                                          const original = letter ? truthTableData.inputs[letter.charCodeAt(0) - 65]?.name : undefined;
-                                          return original ? { ...c, label: original } : c;
-                                        });
-                                        recordHistory();
-                                        commitCircuit(renamed, synthesized.wires);
-                                        setSelectedCompIds([]);
-                                        setSelectedWireIds([]);
-                                        setShowTruthTable(false);
-                                        playSwitchSound(true);
-                                        showToast(tc('truth.synthDone', { name: activeOut.name, expr }));
-                                      } catch (err: unknown) {
-                                        console.error('Synthesis error:', err);
-                                        showToast(err instanceof Error ? err.message : tc('truth.synthFailed'));
-                                      }
-                                    }}
-                                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-xs flex items-center gap-1.5"
-                                    title={tc('truth.synthTip')}
-                                  >
-                                    <Sparkles className="w-3.5 h-3.5" />
-                                    <span>{tc('truth.synth')}</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Prime Implicants Badges */}
-                            {truthTableData.minimalExpressions[activeOut.name].primeImplicants.length > 0 && (
-                              <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[11px]">
-                                <span className="font-bold text-slate-500">{tc('truth.primes')}</span>
-                                {truthTableData.minimalExpressions[activeOut.name].primeImplicants.map((pi, pIdx) => (
-                                  <span
-                                    key={pIdx}
-                                    className="px-2 py-0.5 bg-white border border-indigo-200 text-indigo-800 rounded-lg font-mono font-bold text-[11px]"
-                                  >
-                                    {pi}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {truthTableData.booleanExpressions?.[activeOut.name] &&
-                         truthTableData.booleanExpressions[activeOut.name] !== truthTableData.minimalExpressions?.[activeOut.name]?.expression && (
-                          <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-indigo-200/50">
-                            <span className="font-bold text-slate-600">{tc('truth.structural')}</span>
-                            <span className="font-mono text-slate-700 bg-white/70 px-2 py-0.5 rounded-lg border border-slate-200 text-[11px]">
-                              {activeOut.name} = {truthTableData.booleanExpressions[activeOut.name]}
-                            </span>
-                          </div>
-                        )}
-
-                        <p className="text-[11px] text-indigo-900/70 pt-1 leading-relaxed">
-                          {tc('truth.grayNote')}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })()
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex justify-end">
-              <button
-                onClick={() => setShowTruthTable(false)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs"
-              >
-                {tc('dialog.close')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <TruthTableDialog truthTableData={truthTableData} truthModalTab={truthModalTab} setTruthModalTab={setTruthModalTab} kmapSelectedOutputIdx={kmapSelectedOutputIdx} setKmapSelectedOutputIdx={setKmapSelectedOutputIdx} handleApplyInputsFromKMap={handleApplyInputsFromKMap} handleExportTruthTableCSV={handleExportTruthTableCSV} onPlaceCircuit={placeSynthesizedCircuit} showToast={showToast} onClose={() => setShowTruthTable(false)} />
       )}
 
       {/* Rename Component Label Modal */}
       {renameModalCompId && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full border border-slate-200 shadow-2xl p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-blue-600" />
-                <span>{tc('rename.title')}</span>
-              </h3>
-              <button
-                onClick={() => setRenameModalCompId(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1">{tc('rename.label')}</label>
-              <input
-                type="text"
-                value={renameInputVal}
-                onChange={(e) => setRenameInputVal(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSaveRename();
-                  if (e.key === 'Escape') setRenameModalCompId(null);
-                }}
-                autoFocus
-                readOnly={partFixedLabel(components.find((c) => c.id === renameModalCompId)?.type ?? '') !== undefined}
-                title={partFixedLabel(components.find((c) => c.id === renameModalCompId)?.type ?? '') !== undefined ? tc('attr.labelFixedTip') : undefined}
-                placeholder={tc('rename.placeholder')}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:border-blue-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">{tc('rename.position')}</label>
-              <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-semibold text-slate-600">
-                {(['bottom', 'top', 'center', 'hidden'] as const).map((pos) => (
-                  <button
-                    key={pos}
-                    type="button"
-                    onClick={() => setRenameLabelPos(pos)}
-                    className={`py-1 rounded-lg text-center font-medium cursor-pointer transition-colors ${
-                      renameLabelPos === pos ? 'bg-white text-blue-600 shadow-xs font-bold' : 'hover:text-slate-900'
-                    }`}
-                  >
-                    {pos === 'bottom' ? tc('rename.bottom') : pos === 'top' ? tc('rename.top') : pos === 'center' ? tc('rename.center') : tc('rename.hidden')}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                onClick={() => setRenameModalCompId(null)}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
-              >
-                {tc('dialog.cancel')}
-              </button>
-              <button
-                onClick={handleSaveRename}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold cursor-pointer shadow-2xs"
-              >
-                {tc('dialog.save')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <RenameDialog key={renameModalCompId} component={components.find((c) => c.id === renameModalCompId)} onSave={handleSaveRename} onClose={() => setRenameModalCompId(null)} />
       )}
 
       {/* Boolean logic synthesizer modal (builds a circuit from a Boolean expression or a truth table) */}
@@ -11296,77 +10710,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       )}
       {/* Keyboard Shortcuts Guide Modal */}
       {showShortcutsModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-indigo-100 text-indigo-700 rounded-xl">
-                  <Keyboard className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-800 text-base">{tc('shortcuts.title')}</h3>
-                  <p className="text-xs text-slate-500">{tc('shortcuts.subtitle')}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowShortcutsModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-5 overflow-y-auto space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {[
-                  { key: tc('shortcuts.kSpaceTap'), desc: tc('shortcuts.runPause') },
-                  { key: tc('shortcuts.kStep'), desc: tc('shortcuts.step') },
-                  { key: 'Delete / Backspace', desc: tc('shortcuts.delete') },
-                  { key: 'Ctrl + Z', desc: tc('shortcuts.undo') },
-                  { key: 'Ctrl + Y', desc: tc('shortcuts.redo') },
-                  { key: 'Ctrl + D', desc: tc('shortcuts.duplicate') },
-                  { key: 'R', desc: tc('shortcuts.rotate') },
-                  { key: 'Ctrl + C / X / V', desc: tc('shortcuts.clipboard') },
-                  { key: tc('shortcuts.kShiftClick'), desc: tc('shortcuts.multiSelect') },
-                  { key: tc('shortcuts.kLeftDrag'), desc: tc('shortcuts.marquee') },
-                  { key: tc('shortcuts.kRightHand'), desc: tc('shortcuts.pan') },
-                  { key: tc('shortcuts.kSpaceHold'), desc: tc('shortcuts.panShortcut') },
-                  { key: '+ / -', desc: tc('shortcuts.zoom') },
-                  { key: '0', desc: tc('shortcuts.resetView') },
-                  { key: 'Esc', desc: tc('shortcuts.escape') },
-                  { key: tc('shortcuts.kDoubleClick'), desc: tc('shortcuts.rename') },
-                  ...(desktopMode ? [{ key: 'Ctrl + B', desc: tc('shortcuts.toolbox') }] : []),
-                ].map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2"
-                  >
-                    <span className="text-slate-600 font-medium">{item.desc}</span>
-                    <kbd className="px-2 py-1 bg-white border border-slate-300 rounded-md font-mono text-[11px] font-bold text-slate-800 shadow-2xs whitespace-nowrap">
-                      {item.key}
-                    </kbd>
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-3 bg-blue-50/70 rounded-2xl border border-blue-200 text-blue-900 leading-relaxed text-[11.5px]">
-                💡 <strong>{tc('shortcuts.tipLabel')}</strong>{tc('shortcuts.tip')}
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex justify-end">
-              <button
-                onClick={() => setShowShortcutsModal(false)}
-                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs"
-              >
-                {tc('shortcuts.ok')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ShortcutsDialog desktopMode={desktopMode} onClose={() => setShowShortcutsModal(false)} />
       )}
 
       {/* IC datasheets (src/components/datasheets) */}
@@ -12002,192 +11346,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       {/* Automated Test Vector / Testbench Runner Modal */}
       {showTestbenchModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-violet-50 to-purple-50">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-violet-600 text-white rounded-2xl shadow-xs">
-                  <FlaskConical className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-base">
-                    {tc('tbench.title')}
-                  </h3>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {tc('tbench.subtitle')}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowTestbenchModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="p-6 space-y-4 overflow-y-auto flex-1">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700">
-                  {tc('tbench.vector')}
-                </label>
-                <button
-                  onClick={handleAutoGenerateTestbench}
-                  className="px-3 py-1 bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 rounded-lg text-xs font-bold transition-colors cursor-pointer"
-                >
-                  {tc('tbench.generate')}
-                </button>
-              </div>
-
-              <textarea
-                value={testbenchText}
-                onChange={(e) => setTestbenchText(e.target.value)}
-                placeholder={tc('tbench.placeholder')}
-                wrap="off"
-                spellCheck={false}
-                className="w-full h-44 p-3.5 bg-slate-950 text-emerald-300 font-mono text-xs rounded-2xl border border-slate-800 focus:outline-none focus:ring-2 focus:ring-violet-500 shadow-inner whitespace-pre overflow-auto"
-              />
-
-              {/* Action Toolbar */}
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[11px] text-slate-500">
-                  {tc('tbench.note')}
-                </span>
-                <button
-                  onClick={handleRunTestbench}
-                  className="px-5 py-2 bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs flex items-center gap-1.5"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>{tc('tbench.run')}</span>
-                </button>
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <span className="text-[11px] text-slate-500 mr-auto">{tc('tbench.hdlNote')}</span>
-                <button
-                  onClick={() => handleDownloadTestbench('verilog')}
-                  className="whitespace-nowrap shrink-0 px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Verilog Testbench (.v)</span>
-                </button>
-                <button
-                  onClick={() => handleDownloadTestbench('vhdl')}
-                  className="whitespace-nowrap shrink-0 px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                >
-                  <Download className="w-3.5 h-3.5 text-slate-500" />
-                  <span>VHDL Testbench (.vhd)</span>
-                </button>
-              </div>
-
-              {/* Problems that stopped the test */}
-              {testbenchResult?.errors && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 space-y-1">
-                  <div className="font-bold">{tc('tbench.unreadable')}</div>
-                  {testbenchResult.errors.map((e, i) => (
-                    <div key={i} className="font-mono">{e}</div>
-                  ))}
-                </div>
-              )}
-
-              {/* Testbench Results Report */}
-              {testbenchResult && !testbenchResult.errors && (
-                <div className="space-y-3 pt-3 border-t border-slate-200">
-                  <div className="grid grid-cols-4 gap-2.5">
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl text-center">
-                      <div className="text-lg font-mono font-black text-slate-800">
-                        {testbenchResult.totalTests}
-                      </div>
-                      <div className="text-[10px] font-bold text-slate-500 uppercase">{tc('tbench.total')}</div>
-                    </div>
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl text-center">
-                      <div className="text-lg font-mono font-black text-emerald-700">
-                        {testbenchResult.passedTests}
-                      </div>
-                      <div className="text-[10px] font-bold text-emerald-700 uppercase">{tc('tbench.passed')}</div>
-                    </div>
-                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-2xl text-center">
-                      <div className="text-lg font-mono font-black text-rose-700">
-                        {testbenchResult.failedTests}
-                      </div>
-                      <div className="text-[10px] font-bold text-rose-700 uppercase">{tc('tbench.failed')}</div>
-                    </div>
-                    <div className="p-3 bg-violet-50 border border-violet-200 rounded-2xl text-center">
-                      <div className="text-lg font-mono font-black text-violet-700">
-                        {tc('tbench.rate', { successRate: testbenchResult.successRate })}
-                      </div>
-                      <div className="text-[10px] font-bold text-violet-700 uppercase">
-                        {testbenchResult.durationMs}ms
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Results Table */}
-                  <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-2xl">
-                    <table className="w-full text-xs font-mono">
-                      <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 text-[10.5px]">
-                        <tr>
-                          <th className="p-2 text-center w-10">#</th>
-                          {testbenchResult.rows.some((r) => r.set) && <th className="p-2 text-center w-14">set/seq</th>}
-                          <th className="p-2 text-center">{tc('tbench.colInputs')}</th>
-                          <th className="p-2 text-center">{tc('tbench.colExpected')}</th>
-                          <th className="p-2 text-center">{tc('tbench.colActual')}</th>
-                          <th className="p-2 text-center w-20">{tc('tbench.colResult')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {testbenchResult.rows.map((row) => (
-                          <tr
-                            key={row.index}
-                            className={row.passed ? 'hover:bg-emerald-50/40' : 'bg-rose-50/40'}
-                          >
-                            <td className="p-1.5 text-center text-slate-400 text-[10px]" title={row.line ? tc('tbench.lineTip', { line: row.line }) : undefined}>{row.index}</td>
-                            {testbenchResult.rows.some((r) => r.set) && (
-                              <td className="p-1.5 text-center text-slate-400 text-[10px]">{row.set ? `${row.set}/${row.seq}` : '-'}</td>
-                            )}
-                            <td className="p-1.5 text-center text-slate-700">
-                              {Object.entries(row.inputValues)
-                                .map(([k, v]) => `${k}:${v}`)
-                                .join(' ')}
-                            </td>
-                            <td className="p-1.5 text-center text-slate-600 font-bold">
-                              {Object.values(row.expectedOutputs).join(' ')}
-                            </td>
-                            <td className="p-1.5 text-center font-bold text-slate-900">
-                              {row.actualOutputs ? Object.values(row.actualOutputs).join(' ') : '-'}
-                            </td>
-                            <td className="p-1.5 text-center" title={row.mismatches?.join('\n') || undefined}>
-                              <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
-                                  row.passed
-                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                                    : 'bg-rose-100 text-rose-800 border border-rose-300'
-                                }`}
-                              >
-                                {row.passed ? tc('tbench.pass') : tc('tbench.fail')}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex justify-end">
-              <button
-                onClick={() => setShowTestbenchModal(false)}
-                className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs"
-              >
-                {tc('dialog.close')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <TestbenchDialog testbenchText={testbenchText} setTestbenchText={setTestbenchText} testbenchResult={testbenchResult} handleRunTestbench={handleRunTestbench} handleAutoGenerateTestbench={handleAutoGenerateTestbench} handleDownloadTestbench={handleDownloadTestbench} onClose={() => setShowTestbenchModal(false)} />
       )}
 
       {/* FSM State Machine Synthesizer Modal */}
@@ -12426,254 +11585,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       )}
       {/* Spotlight Command Palette (Ctrl + K) */}
       {showCommandPalette && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-start justify-center pt-20 px-4 animate-in fade-in duration-150"
-          onClick={() => setShowCommandPalette(false)}
-        >
-          <div
-            className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-xl overflow-hidden animate-in zoom-in-95 duration-150 flex flex-col max-h-[75vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Search Input Bar */}
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-3 bg-slate-50/50">
-              <Search className="w-5 h-5 text-blue-600 shrink-0" />
-              <input
-                autoFocus
-                type="text"
-                placeholder={tc('palette.searchPlaceholder')}
-                value={paletteQuery}
-                onChange={(e) => {
-                  setPaletteQuery(e.target.value);
-                  setPaletteIndex(0);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') setShowCommandPalette(false);
-                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    const n = filteredPaletteItems.length;
-                    if (n > 0) {
-                      const next = (paletteActiveIdx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
-                      setPaletteIndex(next);
-                      document.getElementById(`palette-item-${next}`)?.scrollIntoView({ block: 'nearest' });
-                    }
-                  }
-                  if (e.key === 'Enter') runPaletteItem(filteredPaletteItems[paletteActiveIdx]);
-                }}
-                className="w-full text-sm font-semibold text-slate-800 placeholder:text-slate-400 outline-none bg-transparent"
-              />
-              <button
-                onClick={() => setShowCommandPalette(false)}
-                className="p-1 hover:bg-slate-200/80 text-slate-400 hover:text-slate-600 rounded-lg text-xs"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Results List */}
-            <div className="overflow-y-auto p-3 divide-y divide-slate-100 flex-1">
-              {filteredPaletteItems.length === 0 ? (
-                <div className="py-12 text-center text-xs text-slate-400 font-medium">
-                  {tc('palette.noMatch', { query: paletteQuery })}
-                </div>
-              ) : (
-                filteredPaletteItems.map((item, idx) => (
-                  <button
-                    key={`${item.id}_${idx}`}
-                    id={`palette-item-${idx}`}
-                    data-palette-item={item.id}
-                    onClick={() => runPaletteItem(item)}
-                    onMouseEnter={() => setPaletteIndex(idx)}
-                    className={`w-full px-3 py-2.5 ${idx === paletteActiveIdx ? 'bg-blue-50/70' : ''} hover:bg-blue-50/70 rounded-xl flex items-center justify-between text-left cursor-pointer transition-colors group`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-colors shrink-0">
-                        {item.tag}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800 group-hover:text-blue-900 truncate">
-                          {item.title}
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {item.description}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] text-slate-400 group-hover:text-blue-600 font-medium shrink-0 ml-2">
-                      Enter ↵
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-
-            {/* Footer Hints */}
-            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-              <div className="flex items-center gap-2">
-                <span>{tc('palette.navigate')} <kbd className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600">↑ ↓</kbd>, <kbd className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600">Enter</kbd> {tc('palette.toAdd')}</span>
-              </div>
-              <span>{tc('palette.close')} <kbd className="font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 text-slate-600">Esc</kbd></span>
-            </div>
-          </div>
-        </div>
+        <SpotlightDialog itemsFor={paletteItemsFor} onClose={() => setShowCommandPalette(false)} />
       )}
 
       {/* Circuit Statistics & CMOS Transistor Analysis Modal */}
       {showStatsModal && statsReport && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div data-stats-modal className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-xs">
-                  <BarChart3 className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-800">
-                    {tc('statsModal.title')}
-                  </h3>
-                  <p className="text-[11px] text-slate-400">
-                    {tc('statsModal.subtitle')}
-                  </p>
-                </div>
-              </div>
-              <button
-                data-stats-close
-                onClick={() => setShowStatsModal(false)}
-                className="p-1.5 hover:bg-slate-200/80 text-slate-400 hover:text-slate-600 rounded-xl transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Content */}
-            <div className="p-6 overflow-y-auto space-y-5 flex-1">
-              {/* Summary Metric Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 bg-indigo-50/70 border border-indigo-100 rounded-2xl text-center">
-                  <div className="text-2xl font-mono font-black text-indigo-600">
-                    {statsReport.totalCMOSTransistors}
-                  </div>
-                  <div className="text-[10px] font-bold text-indigo-500 uppercase tracking-wider mt-0.5">
-                    {tc('statsModal.cardTransistors')}
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-amber-50/70 border border-amber-100 rounded-2xl text-center">
-                  <div className="text-2xl font-mono font-black text-amber-600">
-                    {statsReport.criticalPathDepth}
-                  </div>
-                  <div className="text-[10px] font-bold text-amber-600 uppercase tracking-wider mt-0.5">
-                    {tc('statsModal.cardCritical')}
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-emerald-50/70 border border-emerald-100 rounded-2xl text-center">
-                  <div className="text-2xl font-mono font-black text-emerald-600">
-                    {statsReport.gateCount}
-                  </div>
-                  <div className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mt-0.5">
-                    {tc('statsModal.cardGates')}
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-center">
-                  <div className="text-2xl font-mono font-black text-slate-700">
-                    {statsReport.totalWires}
-                  </div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">
-                    {tc('statsModal.cardNets')}
-                  </div>
-                </div>
-              </div>
-
-              {/* Sub-metrics Pills */}
-              <div className="grid grid-cols-3 gap-2.5 text-xs">
-                <div className="px-3 py-2 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
-                  <span className="text-slate-500">{tc('statsModal.ioLabel')}</span>
-                  <span className="font-mono font-bold text-slate-800">
-                    {tc('statsModal.ioValue', { inputCount: statsReport.inputCount, outputCount: statsReport.outputCount })}
-                  </span>
-                </div>
-                <div className="px-3 py-2 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
-                  <span className="text-slate-500">{tc('statsModal.combLabel')}</span>
-                  <span className="font-mono font-bold text-slate-800">
-                    {tc('statsModal.units', { units: statsReport.combinationalCount })}
-                  </span>
-                </div>
-                <div className="px-3 py-2 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
-                  <span className="text-slate-500">{tc('statsModal.seqLabel')}</span>
-                  <span className="font-mono font-bold text-slate-800">
-                    {tc('statsModal.units', { units: statsReport.sequentialCount })}
-                  </span>
-                </div>
-              </div>
-
-              {/* Gate & Component Breakdown Table */}
-              <div>
-                <h4 className="text-xs font-bold text-slate-700 mb-2 flex items-center gap-2">
-                  <span>{tc('statsModal.tableTitle')}</span>
-                  <span className="text-[10px] font-normal text-slate-400">
-                    {tc('statsModal.tableNote')}
-                  </span>
-                </h4>
-                {statsReport.breakdown.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
-                    {tc('statsModal.empty')}
-                  </div>
-                ) : (
-                  <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-56 overflow-y-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-[11px] font-bold text-slate-500 border-b border-slate-200 sticky top-0">
-                        <tr>
-                          <th className="px-4 py-2">{tc('statsModal.colType')}</th>
-                          <th className="px-3 py-2 text-center">{tc('statsModal.colCount')}</th>
-                          <th className="px-3 py-2 text-right">{tc('statsModal.colUnit')}</th>
-                          <th className="px-4 py-2 text-right">{tc('statsModal.colTotal')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
-                        {statsReport.breakdown.map((row, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="px-4 py-2 font-medium text-slate-800">{row.gateType}</td>
-                            <td className="px-3 py-2 text-center text-slate-600">{row.count}</td>
-                            <td className="px-3 py-2 text-right text-slate-500">{row.transistorsPerUnit} T</td>
-                            <td className="px-4 py-2 text-right font-bold text-indigo-600">{row.totalTransistors} T</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-slate-700 text-xs">
-                        <tr>
-                          <td className="px-4 py-2.5">{tc('statsModal.grandTotal')}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{statsReport.totalComponents}</td>
-                          <td className="px-3 py-2.5 text-right font-mono text-slate-400">-</td>
-                          <td className="px-4 py-2.5 text-right font-mono text-indigo-700">{statsReport.totalCMOSTransistors} T</td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-              <button
-                onClick={handleCopyStatsReport}
-                className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
-              >
-                <Copy className="w-3.5 h-3.5 text-slate-500" />
-                <span>{tc('statsModal.copy')}</span>
-              </button>
-
-              <button
-                onClick={() => setShowStatsModal(false)}
-                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
-              >
-                {tc('dialog.close')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <StatsDialog report={statsReport} onClose={() => setShowStatsModal(false)} showToast={showToast} />
       )}
 
       {/* Desktop Extra Modals (K-Map, Number Converter, Presets, About) */}
