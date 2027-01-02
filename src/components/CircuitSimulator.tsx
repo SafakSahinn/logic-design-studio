@@ -37,7 +37,7 @@ import {
   simulationOptionsOf,
   type SimulationSettings,
 } from '../utils/simulationSettings';
-import { MAX_PART_DELAY, parseDelayInput, partDelayDefaults, withPartDelay } from '../utils/partDelay';
+import { withPartDelay } from '../utils/partDelay';
 import { moveJoinsNets } from '../utils/moveNetGuard';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { flushSync } from 'react-dom';
@@ -85,7 +85,7 @@ import { CIRCUIT_PRESETS } from '../presets';
 import { generateTruthTable, applyTruthTableInputs } from '../logic/truthTable';
 import { generateBooleanExpressions, getInputSignalNames, isInputVariable } from '../logic/expressions';
 import { synthesizeCircuitFromBooleanExpression } from '../logic/synthesis';
-import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, toneGeneratorSamples, toneGeneratorSounding, getToneGeneratorConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup, variantsAfterBase } from '../parts';
+import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, toneGeneratorSamples, toneGeneratorSounding, getToneGeneratorConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup, variantsAfterBase } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -118,8 +118,6 @@ import {
   Keyboard,
   ChevronDown,
   ChevronUp,
-  ChevronLeft,
-  ChevronRight,
   Search,
   BookOpen,
   Volume2,
@@ -133,7 +131,6 @@ import {
   FlaskConical,
   Workflow,
   Binary,
-  Layers,
   StickyNote,
   Square,
   Moon,
@@ -146,6 +143,9 @@ import {
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
 import { StatsDialog } from './dialogs/StatsDialog';
+import { AttrPanel } from './panels/AttrPanel';
+import { PaletteBar } from './panels/PaletteBar';
+import { SheetTabs } from './panels/SheetTabs';
 import { FsmDialog } from './dialogs/FsmDialog';
 import { HdlDialog } from './dialogs/HdlDialog';
 import { SubcircuitPackDialog } from './dialogs/SubcircuitPackDialog';
@@ -174,9 +174,6 @@ import {
 import {
   applyAttribute,
   getComponentAttributes,
-  parseHexAttr,
-  parseIntAttr,
-  resolveAttrOptions,
   imageEditAttr,
   imageSrcAttr,
   type AttrDef,
@@ -185,7 +182,7 @@ import {
 import { getLdsNet, type LdsNetStatus } from '../utils/telnetNet';
 import { TelnetTerminalWindow } from './TelnetTerminalWindow';
 import {
-  TTL_CHIPS, TTL_GROUPS, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlGroupTitle, ttlNextDeadline, ttlNow,
+  TTL_CHIPS, TTL_GROUPS, setTtlRunning, ttlChipOf, ttlGroupTitle, ttlNextDeadline, ttlNow,
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
 import { CLOCK_BUTTON_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
@@ -205,7 +202,7 @@ import {
   saveCustomSubcircuits,
 } from '../utils/subcircuitManager';
 import { GatesDialog, besidePoint, hdlGatesText, placeGates, probeInstance, staleICs, type GatesDialogRequest, type GatesPlaceRequest } from '../hdlGates';
-import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle } from '../types/circuit';
+import type { CustomSubcircuit, SubcircuitAppearance } from '../types/circuit';
 import { bitsToNumber, bitsToString, type SignalValue } from '../types/logic';
 import { generateVCD, type WaveformValue } from '../utils/vcdGenerator';
 import {
@@ -318,7 +315,6 @@ import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/
 import { ToolboxIcon } from './icons/toolboxIcons';
 import { DesktopLeftToolbox, type DesktopToolboxActions } from './DesktopLeftToolbox';
 import { DesktopRibbon, type DesktopRibbonActions } from './DesktopRibbon';
-import { AttrSelect } from './AttrSelect';
 import { ClockRateSelect } from './ClockRateSelect';
 import { ClockBudget } from './clockBudget';
 import { icMayHold } from '../utils/icContents';
@@ -375,9 +371,6 @@ function withPartGroups<G extends { id: string; title: string; types: ComponentT
   const at = ttlAt < 0 ? merged.length : ttlAt;
   return [...merged.slice(0, at), ...extra, ...merged.slice(at)];
 }
-
-/** Short toolbox name of a part type: the part's own texts */
-const compactNameOf = (type: string): { label: string; badge?: string } | undefined => partToolboxName(type);
 
 /**
  * Chronogram, part-delay timing: the slices of the canvas run that made a list of parts (times from the start of the
@@ -604,17 +597,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Command Palette / Spotlight Quick Search (Ctrl+K)
   const [showCommandPalette, setShowCommandPalette] = useState<boolean>(false);
 
-  // Palette horizontal scroll track ref & helper (Fixed non-jumping toolbar)
-  const paletteScrollRef = useRef<HTMLDivElement | null>(null);
-  const scrollPalette = (direction: 'left' | 'right') => {
-    if (paletteScrollRef.current) {
-      paletteScrollRef.current.scrollBy({
-        left: direction === 'left' ? -240 : 240,
-        behavior: 'smooth',
-      });
-    }
-  };
-
   // Default wire type (1-Bit standard vs 4-Bit Multi-bit bus)
 
   // Ref to prevent clearing box selection on background click
@@ -628,8 +610,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // the OS machines are kept per sheet: from the commit that shows a sheet on, the ids its parts name are that sheet's
   // (before its simulation effects and the worker session's next frame, which see the same lists)
   useLayoutEffect(() => setMachineSheet(activeSheetId), [activeSheetId]);
-  const [editingSheetId, setEditingSheetId] = useState<string | null>(null);
-  const [editingSheetName, setEditingSheetName] = useState<string>('');
 
 
   // Simulation mode: running continuously vs paused/step-by-step
@@ -1005,7 +985,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [snapToGrid, setSnapToGrid] = useState<boolean>(true);
 
   // Palette search query
-  const [paletteSearch, setPaletteSearch] = useState<string>('');
 
   // Canvas Grid background pattern style: 'dots' | 'lines' | 'clean'
   const [gridMode, setGridMode] = useState<'dots' | 'lines' | 'clean'>('lines');
@@ -3984,17 +3963,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
   };
 
-  // Rename Circuit Sheet
-  const handleRenameSheet = (sheetId: string, newName: string) => {
-    const trimmed = newName.trim();
-    if (!trimmed) {
-      setEditingSheetId(null);
-      return;
-    }
+  // Rename Circuit Sheet (from the sheet tabs, with the name already trimmed)
+  const renameSheet = (sheetId: string, name: string) => {
     setSheets((prev) =>
-      prev.map((s) => (s.id === sheetId ? { ...s, name: trimmed } : s))
+      prev.map((s) => (s.id === sheetId ? { ...s, name } : s))
     );
-    setEditingSheetId(null);
   };
 
   // Add Annotation (Frame or Sticky Note)
@@ -8164,399 +8137,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         </div>
 
         {/* Component Palette Bar (Add Components) - Fixed Height & Non-Jumping */}
-        <div className={`px-4 py-2 border-b flex flex-col gap-1.5 select-none transition-colors ${
-          cadTheme === 'dark' ? 'bg-[#0F172A] border-slate-800 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
-        }`}>
-          {/* Top row: Category Selector Tabs & Quick Search */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 shrink-0 mr-1">
-                <Plus className="w-3.5 h-3.5 text-blue-500" /> {tc('webbar.parts')}
-              </span>
-
-              {/* Category tabs */}
-              {!paletteSearch.trim() && (
-                <div className={`flex items-center gap-1 p-0.5 rounded-xl border text-xs shrink-0 ${
-                  cadTheme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
-                }`}>
-                  {[
-                    { id: 'gates' as const, label: tc('webcat.gates') },
-                    { id: 'inputs' as const, label: tc('webcat.inputs') },
-                    { id: 'outputs' as const, label: tc('webcat.outputs') },
-                    { id: 'combinational' as const, label: tc('webcat.combinational') },
-                    { id: 'arithmetic' as const, label: tc('webcat.arithmetic') },
-                    { id: 'sequential' as const, label: tc('webcat.sequential') },
-                    { id: 'ttl' as const, label: tc('webcat.ttl') },
-                    { id: 'custom' as const, label: tc('webcat.custom', { ics: customSubcircuits.length }) },
-                  ].map((cat) => (
-                    <button
-                      key={cat.id}
-                      onClick={() => setActiveCategory(cat.id)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer focus:outline-none select-none whitespace-nowrap ${
-                        activeCategory === cat.id
-                          ? cadTheme === 'dark'
-                            ? 'bg-blue-600 text-white font-bold shadow-xs'
-                            : 'bg-white text-blue-700 shadow-2xs font-bold'
-                          : cadTheme === 'dark'
-                          ? 'text-slate-400 hover:text-slate-100'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Quick Search Input */}
-            <div className="relative shrink-0">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                placeholder={tc('webbar.partSearch')}
-                value={paletteSearch}
-                onChange={(e) => setPaletteSearch(e.target.value)}
-                className={`pl-8 pr-7 py-1 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-blue-500 w-44 sm:w-56 font-medium border ${
-                  cadTheme === 'dark'
-                    ? 'bg-slate-800/90 border-slate-700 text-slate-100 placeholder:text-slate-500'
-                    : 'bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400'
-                }`}
-              />
-              {paletteSearch && (
-                <button
-                  onClick={() => setPaletteSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-0.5"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom row: Component Buttons in a strictly fixed-height, smooth horizontal track */}
-          <div className="relative flex items-center w-full">
-            {/* Scroll Left Button */}
-            <button
-              onClick={() => scrollPalette('left')}
-              className={`shrink-0 w-6 h-8 mr-1 rounded-lg flex items-center justify-center cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark' ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-              }`}
-              title={tc('webbar.scrollLeft')}
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-
-            {/* Scrollable Track - STRICT CONSTANT HEIGHT TO PREVENT CANVAS JUMPING */}
-            <div
-              ref={paletteScrollRef}
-              onWheel={(e) => {
-                if (e.deltaY !== 0 && paletteScrollRef.current) {
-                  paletteScrollRef.current.scrollLeft += e.deltaY;
-                }
-              }}
-              className="h-8 min-h-[32px] max-h-[32px] flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-nowrap w-full scroll-smooth py-0"
-            >
-              {activeCategory === 'custom' && !paletteSearch.trim() ? (
-                <>
-                  {/* Project Sheets that can be instantiated as ICs */}
-                  {sheets.filter((s) => s.id !== activeSheetId).map((sheet) => (
-                    <button
-                      key={`sheet_btn_${sheet.id}`}
-                      onClick={() => handleAddSheetAsSubcircuit(sheet)}
-                      className="shrink-0 h-8 px-2.5 bg-indigo-900 hover:bg-indigo-800 text-white rounded-lg border border-indigo-700 hover:border-indigo-400 flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs whitespace-nowrap active:scale-95"
-                      title={tc('webbar.sheetChipTip', { name: sheet.name })}
-                    >
-                      <span className="px-1 py-0.2 bg-indigo-500 text-white rounded text-[10px] font-mono font-bold">
-                        {tc('palette.tagSheet')}
-                      </span>
-                      <span className="text-xs font-bold text-indigo-100">{sheet.name}</span>
-                      <Layers className="w-3 h-3 text-indigo-300" />
-                    </button>
-                  ))}
-
-                  {customSubcircuits.map((sub) => (
-                    <div
-                      key={sub.id}
-                      onClick={() => handleAddSubcircuit(sub)}
-                      className="shrink-0 h-8 px-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg border border-slate-700 hover:border-blue-400 flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs group whitespace-nowrap active:scale-95"
-                      title={tc('webbar.icTip', { description: sub.description, inputs: sub.ports.filter((p) => p.type === 'input').length, outputs: sub.ports.filter((p) => p.type === 'output').length })}
-                    >
-                      <span className="px-1 py-0.2 bg-blue-600/90 text-blue-100 rounded text-[10px] font-mono font-black">
-                        {sub.chipCode || 'IC'}
-                      </span>
-                      <span className="text-xs font-bold text-slate-200">{sub.name}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {sub.ports.filter((p) => p.type === 'input').length}in/{sub.ports.filter((p) => p.type === 'output').length}out
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAppearanceEditDefId(sub.id);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 hover:text-blue-300 text-slate-400 transition-opacity ml-1"
-                        title={tc('side.editAppearance')}
-                      >
-                        <Shapes className="w-3 h-3" />
-                      </button>
-                      {!sub.id.startsWith('sub_builtin_') && (
-                        <button
-                          onClick={(e) => handleDeleteSubcircuit(sub.id, e)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 hover:text-rose-400 text-slate-400 transition-opacity ml-1"
-                          title={tc('webbar.deleteIc')}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <button
-                    onClick={() => setShowSubcircuitModal(true)}
-                    className={`shrink-0 h-8 px-2.5 text-xs font-bold rounded-lg border border-dashed flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs whitespace-nowrap active:scale-95 ${
-                      cadTheme === 'dark'
-                        ? 'bg-blue-950/40 hover:bg-blue-900/60 text-blue-300 border-blue-700/60'
-                        : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-300'
-                    }`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{tc('webbar.packNew')}</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  {Object.values(COMPONENT_CATALOG)
-                    .filter((meta) => {
-                      if (meta.type === 'subcircuit') return false;
-                      if (paletteSearch.trim()) {
-                        const q = paletteSearch.toLowerCase();
-                        return (
-                          meta.name.toLowerCase().includes(q) ||
-                          meta.type.toLowerCase().includes(q) ||
-                          meta.description.toLowerCase().includes(q)
-                        );
-                      }
-                      return meta.category === activeCategory;
-                    })
-                    .map((meta) => {
-                      const compact = compactNameOf(meta.type);
-                      return (
-                        <button
-                          key={meta.type}
-                          onClick={() => handleAddComponent(meta.type)}
-                          className={`shrink-0 h-8 px-2.5 text-xs font-semibold rounded-lg border flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs select-none whitespace-nowrap active:scale-95 ${
-                            cadTheme === 'dark'
-                              ? 'bg-slate-800/90 hover:bg-slate-700 text-slate-200 border-slate-700 hover:border-blue-400'
-                              : 'bg-slate-50 hover:bg-blue-50 text-slate-800 hover:text-blue-700 border-slate-200 hover:border-blue-300'
-                          }`}
-                          title={`${meta.name}: ${meta.description}`}
-                        >
-                          <span>{compact?.label || meta.name}</span>
-                          {compact?.badge && (
-                            <span className={`px-1 py-0.2 text-[10px] font-mono font-bold rounded ${
-                              cadTheme === 'dark'
-                                ? 'bg-slate-900 text-blue-400'
-                                : 'bg-slate-200/80 text-slate-500 group-hover:bg-blue-100 group-hover:text-blue-700'
-                            }`}>
-                              {compact.badge}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-
-                  {/* Also include custom subcircuits in search matches if user types search query */}
-                  {paletteSearch.trim() &&
-                    customSubcircuits
-                      .filter((sub) => {
-                        const q = paletteSearch.toLowerCase();
-                        return (
-                          sub.name.toLowerCase().includes(q) ||
-                          (sub.chipCode && sub.chipCode.toLowerCase().includes(q)) ||
-                          sub.description.toLowerCase().includes(q)
-                        );
-                      })
-                      .map((sub) => (
-                        <button
-                          key={sub.id}
-                          onClick={() => handleAddSubcircuit(sub)}
-                          className="shrink-0 h-8 px-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg border border-slate-700 flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs whitespace-nowrap active:scale-95"
-                          title={sub.description}
-                        >
-                          <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded text-[10px] font-mono font-bold">
-                            {sub.chipCode}
-                          </span>
-                          <span className="text-xs font-bold">{sub.name}</span>
-                        </button>
-                      ))}
-                </>
-              )}
-            </div>
-
-            {/* Scroll Right Button */}
-            <button
-              onClick={() => scrollPalette('right')}
-              className={`shrink-0 w-6 h-8 ml-1 rounded-lg flex items-center justify-center cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark' ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-              }`}
-              title={tc('webbar.scrollRight')}
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <PaletteBar cadTheme={cadTheme} activeCategory={activeCategory} setActiveCategory={setActiveCategory} customSubcircuits={customSubcircuits} sheets={sheets} activeSheetId={activeSheetId} handleAddComponent={handleAddComponent} handleAddSubcircuit={handleAddSubcircuit} handleAddSheetAsSubcircuit={handleAddSheetAsSubcircuit} handleDeleteSubcircuit={handleDeleteSubcircuit} setAppearanceEditDefId={setAppearanceEditDefId} onOpenPackager={() => setShowSubcircuitModal(true)} />
 
         </>
           )}
 
         {/* Multi-Sheet Project Workspace Tabs Header */}
-        <div className={`border-b px-4 py-2 flex flex-wrap items-center justify-between gap-3 select-none transition-colors ${
-          cadTheme === 'dark' ? 'bg-[#090D16] border-slate-800 text-slate-300' : 'bg-slate-100/90 border-slate-200 text-slate-600'
-        }`}>
-          {/* Left: Sheet Tabs List */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 max-w-full">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1">
-              <Layers className="w-3.5 h-3.5 text-blue-500" />
-              {tc('webbar.sheets')}
-            </span>
-
-            {sheets.map((sheet) => {
-              const isActive = sheet.id === activeSheetId;
-              const isEditing = editingSheetId === sheet.id;
-
-              return (
-                <div
-                  key={sheet.id}
-                  data-sheet-tab={sheet.id}
-                  data-sheet-active={isActive}
-                  onClick={() => !isEditing && handleSwitchSheet(sheet.id)}
-                  className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all border ${
-                    isActive
-                      ? cadTheme === 'dark'
-                        ? 'bg-slate-800 text-blue-400 border-blue-500/50 shadow-xs'
-                        : 'bg-white text-blue-700 border-blue-300 shadow-xs'
-                      : cadTheme === 'dark'
-                      ? 'bg-slate-900/60 text-slate-400 border-slate-800 hover:bg-slate-800 hover:text-slate-200'
-                      : 'bg-slate-200/60 text-slate-600 border-slate-200/80 hover:bg-white hover:text-slate-800'
-                  }`}
-                >
-                  <FileText className={`w-3.5 h-3.5 ${isActive ? 'text-blue-500' : 'text-slate-400'}`} />
-
-                  {isEditing ? (
-                    <input
-                      autoFocus
-                      type="text"
-                      value={editingSheetName}
-                      onChange={(e) => setEditingSheetName(e.target.value)}
-                      onBlur={() => handleRenameSheet(sheet.id, editingSheetName)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleRenameSheet(sheet.id, editingSheetName);
-                        if (e.key === 'Escape') setEditingSheetId(null);
-                      }}
-                      className="px-1.5 py-0.5 bg-blue-50 border border-blue-400 rounded text-xs font-bold text-blue-900 outline-none w-28"
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  ) : (
-                    <span
-                      onDoubleClick={(e) => {
-                        e.stopPropagation();
-                        setEditingSheetId(sheet.id);
-                        setEditingSheetName(sheet.name);
-                      }}
-                      title={tc('webbar.sheetRenameHint')}
-                      className="max-w-[120px] truncate"
-                    >
-                      {sheet.name}
-                    </span>
-                  )}
-
-                  {/* Tab Actions */}
-                  {isActive && !isEditing && (
-                    <div className="flex items-center gap-1 ml-0.5">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditingSheetId(sheet.id);
-                          setEditingSheetName(sheet.name);
-                        }}
-                        className="p-0.5 hover:text-blue-400 text-blue-300/80 rounded hover:bg-blue-500/10"
-                        title={tc('webbar.sheetRename')}
-                      >
-                        <Edit3 className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDuplicateSheet(sheet.id);
-                        }}
-                        className="p-0.5 hover:text-blue-400 text-blue-300/80 rounded hover:bg-blue-500/10"
-                        title={tc('webbar.sheetDuplicate')}
-                      >
-                        <Copy className="w-3 h-3" />
-                      </button>
-                    </div>
-                  )}
-
-                  {sheets.length > 1 && !isEditing && (
-                    pendingDeleteSheetId === sheet.id ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteSheet(sheet.id);
-                        }}
-                        className="px-1.5 py-0.5 ml-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold"
-                        title={tc('webbar.sheetDeleteConfirmTip')}
-                      >
-                        {tc('webbar.sheetDeleteConfirm')}
-                      </button>
-                    ) : (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteSheet(sheet.id);
-                        }}
-                        className="p-0.5 hover:text-rose-400 text-slate-400 rounded hover:bg-rose-500/10 ml-0.5"
-                        title={tc('webbar.sheetDelete')}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Add New Sheet Button */}
-            <button
-              data-sheet-add
-              onClick={handleAddSheet}
-              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-dashed transition-all cursor-pointer shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-slate-800/80 hover:bg-slate-800 text-slate-300 hover:text-blue-400 border-slate-700 hover:border-blue-500'
-                  : 'bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-300 hover:border-blue-400'
-              }`}
-              title={tc('webbar.sheetAddTip')}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{tc('webbar.sheetAdd')}</span>
-            </button>
-          </div>
-
-          {/* Right: Quick Sheet Controls & Stats */}
-          <div className="flex items-center gap-3 text-xs font-medium text-slate-400">
-            <div className={`flex items-center gap-2 px-2.5 py-1 rounded-lg border shadow-2xs ${
-              cadTheme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
-            }`}>
-              <span className={`font-mono font-bold ${cadTheme === 'dark' ? 'text-slate-200' : 'text-slate-700'}`}>{components.length}</span>
-              <span className="text-[11px] text-slate-400">{tc('webbar.gatesCount')}</span>
-              <span className="text-slate-400 opacity-50">|</span>
-              <span className={`font-mono font-bold ${cadTheme === 'dark' ? 'text-slate-200' : 'text-slate-700'}`}>{wires.length}</span>
-              <span className="text-[11px] text-slate-400">{tc('webbar.wiresCount')}</span>
-            </div>
-
-            {/* Wire Crossing Jumper Toggle */}
-            
-          </div>
-        </div>
+        <SheetTabs cadTheme={cadTheme} sheets={sheets} activeSheetId={activeSheetId} pendingDeleteSheetId={pendingDeleteSheetId} componentCount={components.length} wireCount={wires.length} handleSwitchSheet={handleSwitchSheet} handleAddSheet={handleAddSheet} handleDuplicateSheet={handleDuplicateSheet} handleDeleteSheet={handleDeleteSheet} onRenameSheet={renameSheet} />
 
         {/* Interactive SVG Canvas */}
         <div
@@ -9443,513 +9030,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           )}
 
           {/* Attribute panel (attribute table): the selected part, or every selected part of one type */}
-          {(() => {
-            const targets = components.filter((c) => selectedCompIds.includes(c.id));
-            if (targets.length === 0 || targets.some((c) => c.type !== targets[0].type)) return null;
-            const first = targets[0];
-            const meta = COMPONENT_CATALOG[first.type];
-            if (!meta) return null;
-            const single = targets.length === 1;
-            const ids = targets.map((c) => c.id);
-            const ctx = { clockHz };
-            const defs = getComponentAttributes(first.type).filter((d) => (single || !d.singleOnly) && (!d.visible || targets.every((c) => d.visible!(c))));
-            const dark = cadTheme === 'dark';
-            const rowLabel = dark ? 'text-slate-400' : 'text-slate-500';
-            const fieldCls = `w-full text-[11px] font-mono rounded-md px-1.5 py-1 border outline-none ${
-              dark ? 'bg-slate-800 text-slate-200 border-slate-600 focus:border-blue-500' : 'bg-white text-slate-800 border-slate-300 focus:border-blue-500'
-            }`;
-            const btnCls = (on: boolean) =>
-              `px-1.5 py-0.5 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
-                on ? 'bg-blue-600 text-white' : dark ? 'bg-slate-800 text-slate-300 hover:bg-slate-700' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`;
-            const title = single ? first.label || meta?.name || first.type : `${targets.length} × ${meta?.name ?? first.type}`;
-
-            const renderValue = (def: AttrDef) => {
-              const values = targets.map((c) => def.get(c));
-              const common = values.every((v) => v === values[0]) ? values[0] : undefined;
-              const options = resolveAttrOptions(def, first, ctx);
-              switch (def.kind) {
-                case 'select':
-                  return (
-                    <AttrSelect
-                      key={ids.join('|')}
-                      def={def}
-                      options={options}
-                      common={common}
-                      apply={(v) => handleApplyAttribute(def, v, ids)}
-                      className={fieldCls}
-                    />
-                  );
-                case 'buttons':
-                  return (
-                    <div className="flex flex-wrap gap-1" title={def.title}>
-                      {options.map((o) =>
-                        o.swatch ? (
-                          <button
-                            key={String(o.value)}
-                            onClick={() => handleApplyAttribute(def, o.value, ids)}
-                            className={`w-4 h-4 rounded-full border cursor-pointer transition-transform ${
-                              common === o.value ? `ring-2 ${dark ? 'ring-white' : 'ring-slate-700'} scale-110` : 'opacity-70 hover:opacity-100'
-                            }`}
-                            style={{ backgroundColor: o.swatch, borderColor: o.swatch }}
-                            title={o.title ?? o.label}
-                          />
-                        ) : (
-                          <button
-                            key={String(o.value)}
-                            onClick={() => handleApplyAttribute(def, o.value, ids)}
-                            className={btnCls(common === o.value)}
-                            title={o.title}
-                          >
-                            {o.label}
-                          </button>
-                        )
-                      )}
-                    </div>
-                  );
-                case 'hex': {
-                  const shown = common === undefined ? '' : Number(common).toString(16);
-                  return (
-                    <input
-                      key={`${ids.join('|')}:${shown}`}
-                      defaultValue={shown}
-                      placeholder={common === undefined ? '—' : undefined}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                        if (e.key === 'Escape') {
-                          (e.target as HTMLInputElement).value = shown;
-                          (e.target as HTMLInputElement).blur();
-                        }
-                      }}
-                      onBlur={(e) => {
-                        if (e.target.value.trim() === '' && common === undefined) return;
-                        const n = parseHexAttr(e.target.value);
-                        if (n === undefined) {
-                          e.target.value = shown;
-                          showToast(tc('attr.badHex'));
-                          return;
-                        }
-                        handleApplyAttribute(def, n, ids);
-                      }}
-                      className={fieldCls}
-                      title={def.title}
-                    />
-                  );
-                }
-                case 'int': {
-                  const shown = common === undefined ? '' : String(common);
-                  return (
-                    <input
-                      key={`${ids.join('|')}:${shown}`}
-                      defaultValue={shown}
-                      inputMode="numeric"
-                      placeholder={common === undefined ? '—' : undefined}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                        if (e.key === 'Escape') {
-                          (e.target as HTMLInputElement).value = shown;
-                          (e.target as HTMLInputElement).blur();
-                        }
-                      }}
-                      onBlur={(e) => {
-                        if (e.target.value.trim() === '' && common === undefined) return;
-                        const n = parseIntAttr(e.target.value);
-                        if (n === undefined) {
-                          e.target.value = shown;
-                          showToast(tc('attr.badInt'));
-                          return;
-                        }
-                        handleApplyAttribute(def, n, ids);
-                      }}
-                      className={fieldCls}
-                      title={def.title}
-                    />
-                  );
-                }
-                case 'multiline': {
-                  // Text box: Enter is a new line; Ctrl+Enter or leaving the box applies, Escape undoes the typing
-                  const shown = common === undefined ? '' : String(common);
-                  return (
-                    <textarea
-                      id={`attr-${def.key}`}
-                      key={`${ids.join('|')}:${shown}`}
-                      defaultValue={shown}
-                      rows={Math.min(6, Math.max(2, shown.split('\n').length))}
-                      onKeyDown={(e) => {
-                        e.stopPropagation();
-                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) (e.target as HTMLTextAreaElement).blur();
-                        if (e.key === 'Escape') {
-                          (e.target as HTMLTextAreaElement).value = shown;
-                          (e.target as HTMLTextAreaElement).blur();
-                        }
-                      }}
-                      onBlur={(e) => {
-                        if (e.target.value === shown) return;
-                        handleApplyAttribute(def, e.target.value, ids);
-                      }}
-                      className={`${fieldCls} font-sans resize-y`}
-                      title={tc('attr.multilineTip', { title: def.title ?? '' })}
-                    />
-                  );
-                }
-                case 'text': {
-                  const shown = common === undefined ? '' : String(common);
-                  return (
-                    <input
-                      key={`${ids.join('|')}:${shown}`}
-                      defaultValue={shown}
-                      maxLength={def.maxLength}
-                      placeholder={common === undefined ? '—' : undefined}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                        if (e.key === 'Escape') {
-                          (e.target as HTMLInputElement).value = shown;
-                          (e.target as HTMLInputElement).blur();
-                        }
-                      }}
-                      onBlur={(e) => {
-                        if (e.target.value === shown || (e.target.value.trim() === '' && common === undefined)) return;
-                        handleApplyAttribute(def, e.target.value, ids);
-                      }}
-                      className={fieldCls}
-                      title={def.title}
-                    />
-                  );
-                }
-                case 'eng': {
-                  // Resistance / capacitance: free text (10k, 4.7uF; a bare number is the stored kΩ / pF) plus presets
-                  const unit = def.unit ?? 'kohm';
-                  const shown = common === undefined ? '' : formatEng(Number(common), unit);
-                  const listId = `eng-${def.key}`;
-                  return (
-                    <>
-                      <input
-                        key={`${ids.join('|')}:${shown}`}
-                        defaultValue={shown}
-                        list={listId}
-                        placeholder={common === undefined ? '—' : undefined}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                          if (e.key === 'Escape') {
-                            (e.target as HTMLInputElement).value = shown;
-                            (e.target as HTMLInputElement).blur();
-                          }
-                        }}
-                        onBlur={(e) => {
-                          const text = e.target.value.trim();
-                          if (text === shown || (text === '' && common === undefined)) return;
-                          const n = parseEng(text, unit);
-                          if (n === undefined) {
-                            e.target.value = shown;
-                            showToast(unit === 'kohm' ? tc('attr.badResistance') : tc('attr.badCapacitance'));
-                            return;
-                          }
-                          handleApplyAttribute(def, n, ids);
-                        }}
-                        className={fieldCls}
-                        title={def.title}
-                      />
-                      <datalist id={listId}>
-                        {options.map((o) => (
-                          <option key={String(o.value)} value={o.label} />
-                        ))}
-                      </datalist>
-                    </>
-                  );
-                }
-                case 'flags': {
-                  // On when every selected part has the flag; a click sets or clears it on all of them
-                  const sets = values.map((v) => new Set(String(v).split(',').filter((t) => t !== '')));
-                  return (
-                    <div className="flex flex-wrap gap-1" title={def.title}>
-                      {options.map((o) => {
-                        const on = sets.every((s) => s.has(String(o.value)));
-                        return (
-                          <button
-                            key={String(o.value)}
-                            onClick={() => handleApplyAttribute(def, `${on ? '-' : '+'}${o.value}`, ids)}
-                            className={btnCls(on)}
-                            title={o.title}
-                          >
-                            {o.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                }
-                case 'editor': {
-                  // A registry part's own editor; it applies through the ref so a value set after an await
-                  // (a tool run) reaches the newest state
-                  const Editor = def.editor;
-                  const opens = getPart(first.type)?.dialog?.attribute === def.key;
-                  return Editor && single ? (
-                    <Editor
-                      key={first.id}
-                      comp={first}
-                      dark={dark}
-                      apply={(v) => applyAttrRef.current(def, v, ids)}
-                      notify={(text) => showToast(text)}
-                      openDialog={opens ? () => setPartDialogCompId(first.id) : undefined}
-                      expandToGates={
-                        desktopMode
-                          ? (req) => setGatesRequest({ kind: 'part', compId: first.id, partName: first.label || (first.state.part as { netlist?: { top?: string } } | undefined)?.netlist?.top || req.language, ...req })
-                          : undefined
-                      }
-                    />
-                  ) : null;
-                }
-                case 'info':
-                  return (
-                    <span className={`text-[11px] font-mono ${dark ? 'text-slate-300' : 'text-slate-700'}`} title={def.title}>
-                      {common === undefined ? '—' : typeof common === 'number' ? tc('attr.bits', { bits: common }) : common}
-                    </span>
-                  );
-                case 'image': {
-                  // picture source shown as none / "[PNG Data]" / the file's name
-                  const src = common === undefined ? undefined : String(common);
-                  const shown =
-                    src === undefined
-                      ? '—'
-                      : src === ''
-                        ? tc('attr.imageNone')
-                        : src.startsWith('data:image/')
-                          ? tc('attr.imageData', { format: (src.slice(11, Math.max(11, src.indexOf(';'))) || tc('attr.imageFallback')).toUpperCase() })
-                          : (src.split(/[\\/]/).pop() ?? src);
-                  return (
-                    <div className="flex items-center gap-1 min-w-0" title={def.title}>
-                      <span className={`text-[11px] font-mono truncate flex-1 min-w-0 ${dark ? 'text-slate-300' : 'text-slate-700'}`}>{shown}</span>
-                      <button onClick={() => openImagePicker(ids)} className={btnCls(false)} title={tc('attr.pickImageTip')}>
-                        {tc('attr.pickImage')}
-                      </button>
-                      <button
-                        onClick={() => handleApplyAttribute(def, '', ids)}
-                        disabled={values.every((v) => v === '')}
-                        className={`${btnCls(false)} disabled:opacity-40 disabled:cursor-default`}
-                        title={tc('attr.removeImageTip')}
-                      >
-                        {tc('attr.removeImage')}
-                      </button>
-                    </div>
-                  );
-                }
-              }
-            };
-
-            const contentsRow = single && (first.type === 'ram' || first.type === 'rom' || first.type === 'dualRam') ? (
-              <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                <span className={`text-[11px] font-semibold ${rowLabel}`}>{tc('attr.contents')}</span>
-                <button onClick={() => handleOpenHexEditor(first.id)} className={btnCls(false)} title={tc('attr.contentsTip')}>
-                  {tc('attr.edit')}
-                </button>
-              </div>
-            ) : null;
-            const imageToolsRow = single && first.type === 'image' && (() => {
-              const ok = !!imageShownSize(getImageConfig(first).src);
-              const cls = `${btnCls(false)} disabled:opacity-40 disabled:cursor-default`;
-              return (
-                <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                  <span className={`text-[11px] font-semibold ${rowLabel}`}>{tc('attr.tools')}</span>
-                  <div className="flex flex-wrap gap-1">
-                    <button disabled={!ok} onClick={() => runImageTool(first.id, 'reset')} className={cls} title={tc('attr.naturalSizeTip')}>
-                      {tc('attr.naturalSize')}
-                    </button>
-                    <button
-                      disabled={!ok}
-                      onClick={() => runImageTool(first.id, 'optimize')}
-                      className={cls}
-                      title={tc('attr.optimizeTip')}
-                    >
-                      {tc('attr.optimize')}
-                    </button>
-                    <button
-                      disabled={!ok}
-                      onClick={() => runImageTool(first.id, 'white')}
-                      className={cls}
-                      title={tc('attr.whiteClearTip')}
-                    >
-                      {tc('attr.whiteClear')}
-                    </button>
-                  </div>
-                </div>
-              );
-            })();
-            const appearDef = first.type === 'subcircuit' && targets.every((c) => c.state.subcircuitId === first.state.subcircuitId)
-              ? customSubcircuits.find((d) => d.id === first.state.subcircuitId) ?? peekSubcircuitDefinition(first.state.subcircuitId)
-              : undefined;
-            const appearanceRows = appearDef && (
-              <>
-                <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                  <span className={`text-[11px] font-semibold ${rowLabel}`} title={tc('attr.appearanceTip')}>{tc('attr.appearance')}</span>
-                  <select
-                    id="attr-appearance"
-                    value={appearDef.appearance?.style ?? 'chip'}
-                    onChange={(e) => applySubcircuitAppearance(appearDef.id, appearanceWithStyle(appearDef, e.target.value as SubcircuitAppearanceStyle))}
-                    className={fieldCls}
-                  >
-                    {APPEARANCE_STYLE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value} title={o.title}>{o.label}</option>
-                    ))}
-                  </select>
-                </div>
-                {appearDef.appearance?.style === 'nameStrip' && (
-                  <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                    <span className={`text-[11px] font-semibold ${rowLabel}`}>{tc('attr.fixedSize')}</span>
-                    <div className="flex gap-1" title={tc('attr.fixedSizeTip')}>
-                      {[false, true].map((v) => (
-                        <button
-                          key={String(v)}
-                          onClick={() => applySubcircuitAppearance(appearDef.id, { ...appearDef.appearance!, fixedSize: v || undefined })}
-                          className={btnCls(!!appearDef.appearance?.fixedSize === v)}
-                        >
-                          {v ? tc('attr.yes') : tc('attr.no')}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                  <span className={`text-[11px] font-semibold ${rowLabel}`}>{tc('attr.drawing')}</span>
-                  <button id="attr-appearance-edit" onClick={() => setAppearanceEditDefId(appearDef.id)} className={btnCls(false)} title={tc('attr.editAppearanceTip')}>
-                    {tc('side.editAppearance')}
-                  </button>
-                </div>
-              </>
-            );
-            // Delay (Aşama 7g-3b): empty = the type's default, shown as the placeholder (a range when outputs differ);
-            // dimmed in unit-delay mode, where the engine ignores it
-            const delayDefaults = partDelayDefaults(targets);
-            const delayValues = targets.map((c) => c.state.delay);
-            const delayCommon = delayValues.every((v) => v === delayValues[0]) ? delayValues[0] : 'mixed';
-            const delayText = typeof delayCommon === 'number' ? String(delayCommon) : '';
-            const unitTiming = simSettings.timing !== 'timed';
-            const delayRow = delayDefaults && (
-              <div className={`grid grid-cols-[5.5rem_1fr] items-center gap-2 ${unitTiming ? 'opacity-50' : ''}`}>
-                <span className={`text-[11px] font-semibold ${rowLabel}`} title={tc('attr.delayTip')}>{tc('attr.delay')}</span>
-                <input
-                  id="attr-delay"
-                  key={`${ids.join(',')}:${String(delayCommon)}`}
-                  defaultValue={delayText}
-                  inputMode="numeric"
-                  onChange={(e) => {
-                    e.currentTarget.dataset.edited = '1';
-                  }}
-                  placeholder={
-                    delayCommon === 'mixed'
-                      ? tc('attr.delayMixed')
-                      : delayDefaults.min === delayDefaults.max
-                        ? String(delayDefaults.min)
-                        : `${delayDefaults.min}–${delayDefaults.max}`
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                    if (e.key === 'Escape') {
-                      (e.target as HTMLInputElement).value = delayText;
-                      delete (e.target as HTMLInputElement).dataset.edited;
-                      (e.target as HTMLInputElement).blur();
-                    }
-                  }}
-                  onBlur={(e) => {
-                    const input = e.target;
-                    // Unchanged text: no edit. With mixed values the field starts empty, so emptying it after an
-                    // edit clears every part's delay, while just leaving it changes nothing.
-                    if (input.value.trim() === delayText && !(delayCommon === 'mixed' && input.dataset.edited)) return;
-                    const delay = parseDelayInput(input.value);
-                    if (delay === undefined) {
-                      input.value = delayText;
-                      delete input.dataset.edited;
-                      showToast(tc('attr.delayInvalid', { max: MAX_PART_DELAY }));
-                      return;
-                    }
-                    handleSetDelay(ids, delay);
-                  }}
-                  className={fieldCls}
-                  title={unitTiming ? `${tc('attr.delayTip')}\n${tc('attr.delayUnitTip')}` : tc('attr.delayTip')}
-                />
-              </div>
-            );
-            const terminalRow = single && first.type === 'telnet' && (
-              <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                <span className={`text-[11px] font-semibold ${rowLabel}`}>Terminal</span>
-                <button onClick={() => openTerminalWindow(first.id)} className={btnCls(false)} title={tc('attr.terminalTip')}>
-                  {tc('attr.open')}
-                </button>
-              </div>
-            );
-
-            return (
-              <div
-                className={`absolute top-16 right-4 z-30 w-72 max-w-[calc(100%-2rem)] max-h-[calc(100%-9rem)] flex flex-col rounded-2xl border shadow-xl backdrop-blur-md text-xs animate-in fade-in duration-150 ${
-                  dark ? 'bg-slate-900/95 border-slate-700 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-900'
-                }`}
-                onMouseDown={(e) => e.stopPropagation()}
-                onPointerDown={(e) => e.stopPropagation()}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  onClick={() => {
-                    setAttrPanelCollapsed((v) => {
-                      try {
-                        localStorage.setItem('lds.attrPanelCollapsed', v ? '0' : '1');
-                      } catch {
-                        /* storage blocked: the panel just doesn't remember */
-                      }
-                      return !v;
-                    });
-                  }}
-                  className={`flex items-center gap-2 px-3 py-2 text-left cursor-pointer ${attrPanelCollapsed ? '' : `border-b ${dark ? 'border-slate-700' : 'border-slate-200'}`}`}
-                  title={attrPanelCollapsed ? tc('attr.show') : tc('attr.hide')}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                  <span className="font-extrabold shrink-0">{tc('attr.title')}</span>
-                  <span className={`truncate min-w-0 flex-1 ${rowLabel}`}>{title}</span>
-                  <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${attrPanelCollapsed ? '-rotate-90' : ''}`} />
-                </button>
-                {!attrPanelCollapsed && (
-                  <div className="overflow-y-auto px-3 py-2 space-y-2">
-                    {single && !getPart(first.type)?.noLabel && (
-                      <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                        <span className={`text-[11px] font-semibold ${rowLabel}`}>{tc('attr.label')}</span>
-                        <input
-                          key={`${first.id}:${first.label || ''}`}
-                          defaultValue={first.label || ''}
-                          placeholder={meta?.name}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                            if (e.key === 'Escape') {
-                              (e.target as HTMLInputElement).value = first.label || '';
-                              (e.target as HTMLInputElement).blur();
-                            }
-                          }}
-                          onBlur={(e) => handleSetLabel(first.id, e.target.value.trim())}
-                          className={`${fieldCls} font-sans`}
-                          readOnly={partFixedLabel(first.type) !== undefined}
-                          title={partFixedLabel(first.type) !== undefined ? tc('attr.labelFixedTip') : tc('attr.labelTip')}
-                        />
-                      </div>
-                    )}
-                    {delayRow}
-                    {defs.map((def) => (
-                      <React.Fragment key={def.key}>
-                        {/* RAM / ROM contents: just above the label placement row */}
-                        {def.key === 'labelPos' && contentsRow}
-                        <div className={def.stacked ? 'space-y-1' : 'grid grid-cols-[5.5rem_1fr] items-center gap-2'}>
-                          <span className={`text-[11px] font-semibold ${rowLabel}`} title={def.title}>{def.label}</span>
-                          {renderValue(def)}
-                        </div>
-                      </React.Fragment>
-                    ))}
-                    {appearanceRows}
-                    {terminalRow}
-                    {imageToolsRow}
-                    {defs.length === 0 && !single && (
-                      <p className={`text-[11px] ${rowLabel}`}>{tc('attr.noCommon')}</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          <AttrPanel attrPanelCollapsed={attrPanelCollapsed} setAttrPanelCollapsed={setAttrPanelCollapsed} components={components} selectedCompIds={selectedCompIds} clockHz={clockHz} cadTheme={cadTheme} desktopMode={desktopMode} timing={simSettings.timing} customSubcircuits={customSubcircuits} handleApplyAttribute={handleApplyAttribute} applyAttrRef={applyAttrRef} showToast={showToast} handleSetLabel={handleSetLabel} handleSetDelay={handleSetDelay} handleOpenHexEditor={handleOpenHexEditor} openImagePicker={openImagePicker} runImageTool={runImageTool} applySubcircuitAppearance={applySubcircuitAppearance} setAppearanceEditDefId={setAppearanceEditDefId} setPartDialogCompId={setPartDialogCompId} setGatesRequest={setGatesRequest} openTerminalWindow={openTerminalWindow} />
 
           {/* Keyboard Shortcuts Trigger Button */}
           <button
