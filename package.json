@@ -3,7 +3,7 @@
   "private": true,
   "version": "6.4.1",
   "description": "Logic Design Studio - Modern Digital Logic Circuit CAD & Simulator",
-  "author": "Logic Design Studio Team",
+  "author": "Safak Sahin",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "main": "electron/main.cjs",
@@ -94,6 +94,7 @@
   "build": {
     "appId": "com.logicdesign.studio",
     "productName": "Logic Design Studio",
+    "copyright": "Copyright © 2026-2027 Safak Sahin",
     "directories": {
       "output": "dist_electron"
     },

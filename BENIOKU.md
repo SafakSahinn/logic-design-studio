@@ -491,7 +491,17 @@ npm run lint
 
 ## Lisans
 
-Logic Design Studio, [GNU Genel Kamu Lisansı v3.0 ya da sonrası](LICENSE) ile lisanslanmıştır.
+Telif hakkı © 2026-2027 Şafak Şahin.
+
+Logic Design Studio, [GNU Genel Kamu Lisansı v3.0 ya da sonrası](LICENSE) ile lisanslanmıştır. Bu lisansın
+şartlarıyla kopyalanabilir, değiştirilebilir ve paylaşılabilir: ondan yapılan bir program bu telif bildirimini
+korumalı ve kaynak koduyla birlikte aynı lisansla yayımlanmalıdır.
+
+*Logic Design Studio* adı ve logosu lisansın kapsamında değildir. Değiştirilmiş bir sürüm kendi adını ve logosunu
+kullanmalı; kendini Logic Design Studio ya da onun geliştiricisinin yaptığı bir program olarak sunmamalıdır.
+
+DOOM, id Software LLC'nin markasıdır. Bu proje id Software ile bağlantılı değildir ve onun onayını taşımaz; OS
+makinesi doomgeneric uyarlamasını özgür Freedoom oyun verisiyle çalıştırır.
 
 `src/fpga/boards` klasöründeki FPGA kart tanımlarının çoğu
 [Logisim-evolution](https://github.com/logisim-evolution/logisim-evolution) projesinden alınmıştır (GPL-3.0) ve onun

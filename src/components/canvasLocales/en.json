@@ -638,7 +638,9 @@
     "featParts": "Library: 193 parts, 85 TTL chips",
     "featHdl": "HDL: Verilog / VHDL to gates",
     "featFpga": "FPGA: 34 boards",
-    "featLessons": "Lesson mode: 21 lessons"
+    "featLessons": "Lesson mode: 21 lessons",
+    "copyright": "© 2026-2027 Safak Sahin",
+    "license": "Free software under the GNU GPL v3.0 or later"
   },
   "statsModal": {
     "title": "Circuit Statistics & CMOS Transistor Analysis",

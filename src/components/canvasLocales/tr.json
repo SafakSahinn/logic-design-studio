@@ -638,7 +638,9 @@
     "featParts": "Kitaplık: 193 parça, 85 TTL çipi",
     "featHdl": "HDL: Verilog / VHDL'den kapılara",
     "featFpga": "FPGA: 34 kart",
-    "featLessons": "Ders modu: 21 ders"
+    "featLessons": "Ders modu: 21 ders",
+    "copyright": "© 2026-2027 Şafak Şahin",
+    "license": "GNU GPL v3.0 ya da sonrası ile özgür yazılım"
   },
   "statsModal": {
     "title": "Devre İstatistikleri & CMOS Transistör Analizi",

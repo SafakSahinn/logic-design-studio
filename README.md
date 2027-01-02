@@ -482,8 +482,17 @@ npm run lint
 
 ## License
 
+Copyright © 2026-2027 Safak Sahin.
+
 Logic Design Studio is licensed under the
-[GNU General Public License v3.0 or later](LICENSE).
+[GNU General Public License v3.0 or later](LICENSE). You may copy, change and share it under that licence: a
+program built from it must keep this copyright notice and be released under the same licence, with its source.
+
+The name *Logic Design Studio* and its logo are not covered by the licence. A changed version must use a name and
+a logo of its own and must not present itself as Logic Design Studio or as made by its author.
+
+DOOM is a trademark of id Software LLC. This project is not affiliated with or endorsed by id Software; its OS
+machine runs the doomgeneric port with the free Freedoom game data.
 
 Most FPGA board definitions in `src/fpga/boards` come from
 [Logisim-evolution](https://github.com/logisim-evolution/logisim-evolution) (GPL-3.0) and use its board file
