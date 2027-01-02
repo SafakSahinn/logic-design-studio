@@ -32,13 +32,12 @@ import {
   setKernelRuns,
   setRtcClock,
   setWarmRuns,
-  fastOrderOf,
-  isPurePart,
   simulateCircuit,
   simulateCircuitStep,
   tickClocks,
   type SimulationOptions,
 } from '../../src/utils/circuitEngine';
+import { fastOrderOf, isPurePart } from '../../src/utils/topology';
 import { configureTtl, createComponentInstance, getBitWidth, setBitWidth } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { allParts, type PartDefinition } from '../../src/parts/registry';

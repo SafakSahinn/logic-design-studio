@@ -48,7 +48,7 @@
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, CustomSubcircuit } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { getPart } from '../parts';
-import { topologyOf } from '../utils/circuitEngine';
+import { topologyOf } from '../utils/topology';
 import { samePart, sameWire } from '../utils/handedCopies';
 import { getSubcircuitDefinition, isPortDriver, openSubcircuitTimed, subcircuitIsPure, subcircuitPortWidth } from '../utils/subcircuitManager';
 

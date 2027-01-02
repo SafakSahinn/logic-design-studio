@@ -58,8 +58,8 @@ import {
   wallClockNow,
   tickClocks,
   createClockRunner,
-  partsReachedFrom,
 } from '../utils/circuitEngine';
+import { partsReachedFrom } from '../utils/topology';
 import {
   COMPONENT_CATALOG,
   createComponentInstance,

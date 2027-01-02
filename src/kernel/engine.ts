@@ -20,7 +20,8 @@
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { getPart, type DriveContext, type PartDefinition } from '../parts';
-import { sameBits, topologyOf, wallClockNow, type CompiledNet } from '../utils/circuitEngine';
+import { sameBits, wallClockNow } from '../utils/circuitEngine';
+import { topologyOf, type CompiledNet } from '../utils/topology';
 import {
   BIT_E,
   BIT_X,
