@@ -2,7 +2,7 @@
 // RV32I", the "Brick game" and "UART from gates" series. Per lesson: the starter fails step 1, the reference solution
 // passes every step, and named mutants fail the step they break (the generic mutant loop of suite.ts is for truth
 // tables: a program run is too long to try every wire). Imported by suite.ts.
-import { createComponentInstance, pinKey, updatePinPositions } from '../../src/utils/circuitEngine';
+import { createComponentInstance, pinKey, updatePinPositions } from '../../src/utils/componentModel';
 import { buildSubcircuitFromSelection, deleteCustomSubcircuits, getAllSubcircuits, saveCustomSubcircuits } from '../../src/utils/subcircuitManager';
 import { repairWires } from '../../src/utils/wiringEngine';
 import { getLesson, prepareStarter, runStep, type Lesson, type StepReport } from '../../src/lessons';

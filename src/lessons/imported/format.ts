@@ -9,7 +9,7 @@
 // 'lesson.imported' namespace. Every problem is a locale key of the 'lessons' namespace ('imported.err.*') with the
 // place in the file, so a teacher reads what to fix. Node-safe: no DOM.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
-import { COMPONENT_CATALOG } from '../../utils/circuitEngine';
+import { COMPONENT_CATALOG } from '../../utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../presets';
 import { parseVectorValue } from '../../utils/testVectorRunner';
 import type { PartId } from '../../parts';

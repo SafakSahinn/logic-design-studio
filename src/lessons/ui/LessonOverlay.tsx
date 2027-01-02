@@ -4,7 +4,7 @@
 // never catching the mouse. Also the toolbox pulse: the step's toolbox entries glow and their groups open.
 import { useEffect, useState } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
-import { getComponentSize } from '../../utils/circuitEngine';
+import { getComponentSize } from '../../utils/componentModel';
 import { getAllSubcircuits } from '../../utils/subcircuitManager';
 import { findIc, icSpecOf } from '../check/ics';
 import { getLesson } from '../registry';

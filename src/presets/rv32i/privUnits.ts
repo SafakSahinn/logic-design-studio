@@ -19,7 +19,7 @@
 // see the entry's mstatus / mepc / mcause. So the variant still retires one instruction a clock cycle and its MTIME,
 // mcycle and minstret count as the core's do.
 import type { CustomSubcircuit } from '../../types/circuit';
-import { configureArith, configureMem } from '../../utils/circuitEngine';
+import { configureArith, configureMem } from '../../utils/componentModel';
 import { Sheet, type Pin } from './sheet';
 import { OPC } from './units';
 

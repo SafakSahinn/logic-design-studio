@@ -8,7 +8,7 @@
 // Bundled and run by run.mjs (npm run test:move-nets). Not part of the app build.
 // usage: npm run test:move-nets [-- <preset id>[,<preset id>...] <max step in grid cells, 1 by default; 2 or 3 sweep wider>]
 import '../fast-diff/det';
-import { createComponentInstance, updatePinPositions } from '../../src/utils/circuitEngine';
+import { createComponentInstance, updatePinPositions } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { moveJoinsNets } from '../../src/utils/moveNetGuard';
 import { getLogicalConnections, repairWires, snapTo10, translateWiresForMovedComponents } from '../../src/utils/wiringEngine';

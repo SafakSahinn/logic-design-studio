@@ -9,7 +9,7 @@ import '../fast-diff/det';
 // nets the same as the plain pin-to-pin wires (no bend or waypoint) make.
 // Exits with code 1 on any failure.
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
-import { getComponentSize, updatePinPositions } from '../../src/utils/circuitEngine';
+import { getComponentSize, updatePinPositions } from '../../src/utils/componentModel';
 import { registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { allGateIcs, allPrivGateIcs } from '../../src/presets/rv32i/gates';
 import { getLogicalConnections, getWireOrthogonalSegments, snapPt10 } from '../../src/utils/wiringEngine';

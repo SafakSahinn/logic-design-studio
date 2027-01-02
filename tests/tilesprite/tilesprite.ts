@@ -43,7 +43,8 @@ import {
 } from '../../src/parts/tileSprite/model';
 import { tsCompose, tsRender, tsRgb } from '../../src/parts/tileSprite/render';
 import { TS_DEMO_BLOCK, TS_DEMO_FRAMES, tsDemoFrame, tsDemoMemory, tsDemoProgram } from '../../src/parts/tileSprite/demo';
-import { createComponentInstance, setKernelRuns, simulateCircuit, tickClocks } from '../../src/utils/circuitEngine';
+import { setKernelRuns, simulateCircuit, tickClocks } from '../../src/utils/circuitEngine';
+import { createComponentInstance } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { kernelSimulate } from '../../src/kernel/engine';
 import type { CircuitComponentInstance } from '../../src/types/circuit';

@@ -8,7 +8,7 @@
 // Register = EXP_A bit 0 (the other bits of EXP_A are not decoded: the two registers repeat over the slot).
 // Inside: a register and a counter, an AND gate per write strobe, a multiplexer for the read, a bit extender.
 import type { CircuitComponentInstance, CustomSubcircuit } from '../../types/circuit';
-import { configureMem } from '../../utils/circuitEngine';
+import { configureMem } from '../../utils/componentModel';
 import { configureDisplayPins } from '../../parts/shared/ioDisplay';
 import { Sheet, type Pin } from './sheet';
 import { buildRv32iTemplate, type Rv32iTemplate } from './template';

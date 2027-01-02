@@ -12,7 +12,7 @@
 //   library: nothing is placed: the regenerated ICs only replace the library's, which the circuit's instances show
 //            (offered when the library holds ICs from this source; the canvas handles it, placeGates never sees it)
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, CustomSubcircuit } from '../types/circuit';
-import { createComponentInstance, getComponentSize, updatePinPositions } from '../utils/circuitEngine';
+import { createComponentInstance, getComponentSize, updatePinPositions } from '../utils/componentModel';
 import { createSubcircuitInstance } from '../utils/subcircuitManager';
 
 export type GatesPlacementMode = 'replace' | 'beside' | 'free' | 'library';

@@ -9,7 +9,8 @@ import { ATTR_BOLD, ATTR_DEFAULT, ATTR_INVERSE, attrBg, attrFg, termBlank, termF
 import { TERM_CLEAR, inboxType, resetInboxForTests } from '../../src/terminal/inbox';
 import { keyToBytes, textToBytes } from '../../src/terminal/keys';
 import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
-import { createComponentInstance, pinKey, setKernelRuns, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import { setKernelRuns, simulateCircuit, tickClocks } from '../../src/utils/circuitEngine';
+import { createComponentInstance, pinKey, updatePinPositions } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { kernelSimulate } from '../../src/kernel/engine';
 import { configureUart } from '../../src/parts/uart/model';

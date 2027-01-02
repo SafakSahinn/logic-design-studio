@@ -5,7 +5,7 @@ import type {
   ComponentType,
   CustomSubcircuit,
 } from '../types/circuit';
-import { getIo5cConfig, getIoConfig, getMemConfig } from './circuitEngine';
+import { getIo5cConfig, getIoConfig, getMemConfig } from './componentModel';
 import { peekSubcircuitDefinition } from './subcircuitManager';
 
 /**

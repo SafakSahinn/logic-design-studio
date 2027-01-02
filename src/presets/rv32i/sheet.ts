@@ -7,7 +7,13 @@
 // Layout: parts stack down their column by their real body size (no two overlap), and finish() spaces the columns by
 // their widest part with a channel for the wires between them, so a column number says only the order.
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentType, CustomSubcircuit, SubcircuitPortDefinition } from '../../types/circuit';
-import { createComponentInstance, getComponentSize, pinKey, setBitWidth, updatePinPositions } from '../../utils/circuitEngine';
+import {
+  createComponentInstance,
+  getComponentSize,
+  pinKey,
+  setBitWidth,
+  updatePinPositions,
+} from '../../utils/componentModel';
 import { configurePlexer, configureSplitter } from '../../parts';
 import { configureBitExtender } from '../../parts/bitExtender/model';
 import { changeGateInputCount } from '../../parts/shared/gateInputs';

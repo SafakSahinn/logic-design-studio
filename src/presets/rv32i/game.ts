@@ -12,7 +12,7 @@
 //   G3D    a store to +0C (the cycle counter's register, read-only until now) gives the 3D graphics chip one command
 //          on the clock edge: CMD = bits 19:16, DATA = bits 15:0, WE = the register's write strobe; RESET resets
 //          the chip
-import { configureMem } from '../../utils/circuitEngine';
+import { configureMem } from '../../utils/componentModel';
 import { configureVideoPins } from '../../parts/rgbVideo/model';
 import { configureG3d } from '../../parts/graphics3d/model';
 import { configureIo5Pins } from '../../parts/shared/io5';

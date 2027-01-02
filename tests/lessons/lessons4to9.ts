@@ -9,7 +9,8 @@
 // - the solution moved, rotated and relabelled to default labels still passes;
 // - named failures: a wire for a latch, a latch for a flip-flop, a built-in flip-flop, a missing overflow gate, each
 //   with its failure kind and counterexample.
-import { createComponentInstance, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
+import { simulateCircuit } from '../../src/utils/circuitEngine';
+import { createComponentInstance, updatePinPositions } from '../../src/utils/componentModel';
 import { buildSubcircuitFromSelection, deleteCustomSubcircuits, getAllSubcircuits, saveCustomSubcircuits } from '../../src/utils/subcircuitManager';
 import { resetCircuitState } from '../../src/utils/testVectorRunner';
 import { repairWires } from '../../src/utils/wiringEngine';

@@ -14,7 +14,8 @@
 //      machine from its snapshots: every rise reaches it and latches (before: at most one a snapshot)
 import { assemble } from '../../src/soc/asm/assembler';
 import { rv32imAssembler } from '../../src/soc/rv32im/assembler';
-import { createComponentInstance, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
+import { simulateCircuit } from '../../src/utils/circuitEngine';
+import { createComponentInstance, updatePinPositions } from '../../src/utils/componentModel';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { machineRuntime, resetMachineRuntimeForTests } from '../../src/parts/osMachine/runtime';
 import { onSimulationRequest, partsFromWorker } from '../../src/parts';

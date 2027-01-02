@@ -4,7 +4,7 @@
 // the same places), so the simulation worker takes the frame as a geometry edit (simWorker/geometry.ts) and its run
 // goes on instead of going back to the drag's start at every mouse move.
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
-import { updatePinPositions } from './circuitEngine';
+import { updatePinPositions } from './componentModel';
 import { WIRE_GEOMETRY_KEYS } from '../simWorker/geometry';
 
 type Deltas = Map<string, { dx: number; dy: number }>;

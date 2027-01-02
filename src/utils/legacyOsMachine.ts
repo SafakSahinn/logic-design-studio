@@ -1,7 +1,7 @@
 import type { CircuitComponentInstance, CircuitPin, PinDefinition } from '../types/circuit';
 import { PART_ID as OS_MACHINE } from '../parts/osMachine/id';
 import { OS_MACHINE_INPUTS, OS_MACHINE_OUTPUTS } from '../parts/osMachine/pins';
-import { updatePinPositions } from './circuitEngine';
+import { updatePinPositions } from './componentModel';
 
 /**
  * OS machines of older project files (v4 leftovers, track O). The part had no pins before; it now has GPIO in,

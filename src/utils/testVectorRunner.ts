@@ -1,11 +1,7 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
-import {
-  COMPONENT_CATALOG,
-  tickClocks,
-  simulateCircuit,
-  type SimulationOptions,
-} from './circuitEngine';
+import { tickClocks, simulateCircuit, type SimulationOptions } from './circuitEngine';
+import { COMPONENT_CATALOG } from './componentModel';
 import { getInputSignalNames, isInputVariable } from '../logic/expressions';
 import { getTopLevelPorts } from './hdlGenerator';
 import { getPart, isClockPart, partNamesAll, type PartId } from '../parts';

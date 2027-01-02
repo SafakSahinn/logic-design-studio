@@ -4,7 +4,7 @@
 // usage (by run.mjs): node play.js <repo root> <job>
 import '../fast-diff/det';
 import { RV32I_GAME_LABELS, RV32I_LABELS } from '../../src/presets/rv32i/memoryMap';
-import { getComponentSize } from '../../src/utils/circuitEngine';
+import { getComponentSize } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { registerSubcircuit } from '../../src/utils/subcircuitManager';
 import type { CircuitComponentInstance } from '../../src/types/circuit';

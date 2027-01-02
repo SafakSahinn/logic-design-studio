@@ -1,7 +1,7 @@
 /**
  * Memory image files ("v2.0 raw", the hex editor's Open / Save format) for paged RAM / ROM contents.
  */
-import { MEM_PAGE_SIZE } from './circuitEngine';
+import { MEM_PAGE_SIZE } from './componentModel';
 import { te } from './engineText';
 
 /** "v2.0 raw" text: words in hex, runs written "count*value", trailing zeros left out */

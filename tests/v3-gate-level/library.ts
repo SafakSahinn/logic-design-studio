@@ -9,7 +9,8 @@ import '../fast-diff/det';
 // usage (bundled by run.mjs): node library.js [vectors]
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions } from '../../src/utils/circuitEngine';
+import { setKernelRuns } from '../../src/utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/componentModel';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { allGateIcs, gateIcId, RV32I_GATE_IC_IDS, type Rv32iUnitName } from '../../src/presets/rv32i/gates';

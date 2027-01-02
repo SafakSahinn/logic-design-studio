@@ -15,7 +15,7 @@
 // 7-segment display has digits x 8 (segments a..g, dp of each digit, all outputs); the generated top level drives
 // their real pins (nrOfExternalPins).
 import type { PortDecl } from '../../utils/hdlGenerator';
-import { COMPONENT_CATALOG } from '../../utils/circuitEngine';
+import { COMPONENT_CATALOG } from '../../utils/componentModel';
 import { isClockPart } from '../../parts';
 import type { BoardDefinition, BoardIo } from '../board/model';
 import { boardIoPin, boardIoPinCount } from '../board/model';

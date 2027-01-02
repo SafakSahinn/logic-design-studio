@@ -3,7 +3,8 @@
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, TruthTableData, TruthTableEntry } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { getPart } from '../parts';
-import { COMPONENT_CATALOG, simulateCircuit } from '../utils/circuitEngine';
+import { simulateCircuit } from '../utils/circuitEngine';
+import { COMPONENT_CATALOG } from '../utils/componentModel';
 import { te } from '../utils/engineText';
 import { generateBooleanExpressions, getInputSignalNames, getObservableOutputs, isInputVariable } from './expressions';
 import { minimizeBooleanExpression } from './minimize';

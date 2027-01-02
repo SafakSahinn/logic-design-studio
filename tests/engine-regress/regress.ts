@@ -27,7 +27,19 @@
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { configureTtl, createClockRunner, createComponentInstance, setKernelRuns, setRtcClock, setWarmRuns, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import {
+  createClockRunner,
+  setKernelRuns,
+  setRtcClock,
+  setWarmRuns,
+  fastOrderOf,
+  isPurePart,
+  simulateCircuit,
+  simulateCircuitStep,
+  tickClocks,
+  type SimulationOptions,
+} from '../../src/utils/circuitEngine';
+import { configureTtl, createComponentInstance, getBitWidth, setBitWidth } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';

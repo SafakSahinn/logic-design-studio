@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import '../fast-diff/det';
-import { updatePinPositions } from '../../src/utils/circuitEngine';
+import { updatePinPositions } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { getLogicalConnections, repairWires, snapTo10 } from '../../src/utils/wiringEngine';
 import { installPresetSubcircuits } from '../../src/utils/subcircuitManager';

@@ -53,14 +53,19 @@ import type {
   CircuitPreset,
 } from '../types/circuit';
 import {
+  simulateCircuit,
+  simulateCircuitStep,
+  wallClockNow,
+  tickClocks,
+  createClockRunner,
+  partsReachedFrom,
+} from '../utils/circuitEngine';
+import {
   COMPONENT_CATALOG,
   createComponentInstance,
   updatePinPositions,
-  simulateCircuit,
-  simulateCircuitStep,
   RAM_TYPES,
   pinKey as plexerPinKey,
-  wallClockNow,
   toggleDipSwitch,
   getIo5cConfig,
   keyboardAccepts,
@@ -72,14 +77,11 @@ import {
   setKeypadKey,
   togglePortPin,
   getComponentSize,
-  tickClocks,
-  createClockRunner,
-  partsReachedFrom,
   configureImage,
   getImageConfig,
   imageShownSize,
   subcircuitLayoutOf,
-} from '../utils/circuitEngine';
+} from '../utils/componentModel';
 import { CIRCUIT_PRESETS } from '../presets';
 import { generateTruthTable, applyTruthTableInputs, truthTableColumnTerms } from '../logic/truthTable';
 import { generateBooleanExpressions, getInputSignalNames, isInputVariable } from '../logic/expressions';

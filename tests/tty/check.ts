@@ -1,7 +1,7 @@
 ﻿// The text terminal's (TTY) model and scrollback: ttyAdd returns the row that leaves the top, ttyStep keeps it in
 // state.ttyHistory (at most TTY_HISTORY_MAX rows, CLR empties it, form feed keeps it), ttyView shows the rows some
 // rows back with the cursor only at the bottom. Driven through the step with a SimContext of its own (CLK, WE, IN, CLR).
-import { createComponentInstance } from '../../src/utils/circuitEngine';
+import { createComponentInstance } from '../../src/utils/componentModel';
 import { createPart } from '../../src/parts';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import type { SimContext } from '../../src/parts/registry';

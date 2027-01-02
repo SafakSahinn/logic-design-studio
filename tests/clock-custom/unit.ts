@@ -4,7 +4,7 @@
 import '../fast-diff/det';
 import i18n from '../../src/i18n';
 import { getComponentAttributes, resolveAttrOptions, type AttrDef } from '../../src/utils/componentAttributes';
-import { createComponentInstance } from '../../src/utils/circuitEngine';
+import { createComponentInstance } from '../../src/utils/componentModel';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 
 let failures = 0;

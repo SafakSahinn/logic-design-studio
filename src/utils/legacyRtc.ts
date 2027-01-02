@@ -1,5 +1,5 @@
 import type { CircuitComponentInstance } from '../types/circuit';
-import { configureIo5 } from './circuitEngine';
+import { configureIo5 } from './componentModel';
 
 /**
  * Real-time clocks of older project files (Aşama 7c-1). A clock used to give only the low 32 bits of the

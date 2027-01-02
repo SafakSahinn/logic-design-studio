@@ -13,7 +13,7 @@
  * - The clear pin stays only where it is wired (the old RAM always had one). The select pin goes like the ROM's.
  */
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, CustomSubcircuit } from '../types/circuit';
-import { configureRam, createComponentInstance, pinKey, updatePinPositions, type RamConfig } from './circuitEngine';
+import { configureRam, createComponentInstance, pinKey, updatePinPositions, type RamConfig } from './componentModel';
 import { repairWires, rerouteWiresToRemappedPins, snapPt10, snapTo10 } from './wiringEngine';
 import { upgradeJoystickPins } from './legacyJoystick';
 import { upgradeRtcPins } from './legacyRtc';

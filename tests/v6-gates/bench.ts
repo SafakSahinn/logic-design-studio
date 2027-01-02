@@ -6,7 +6,7 @@ import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '..
 import type { SignalValue } from '../../src/types/logic';
 import type { HdlToolRun } from '../../src/hdl/types';
 import type { ToolRunResult } from '../../src/tools/types';
-import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/componentModel';
 import { createSubcircuitInstance } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { spawnSync } from 'node:child_process';

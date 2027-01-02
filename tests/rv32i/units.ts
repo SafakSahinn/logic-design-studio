@@ -5,7 +5,8 @@ import '../fast-diff/det';
 // clocked sequences against a model. Every vector also runs on the engine's fast mode, which must agree.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { createComponentInstance, setBitWidth, setKernelRuns, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
+import { setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/componentModel';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { OPC, rv32iUnits } from '../../src/presets/rv32i/units';

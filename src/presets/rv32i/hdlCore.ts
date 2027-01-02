@@ -20,7 +20,7 @@
 // Memory map as the template's: ROM 0x0000_0000 (stores ignored, loads read it), RAM 0x1000_0000,
 // MMIO 0xF000_0000 (OUT, TTY, switches, cycles, EXIT; the expansion bus at 0xF000_1000 is not wired here).
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
-import { configureMem, configureRam } from '../../utils/circuitEngine';
+import { configureMem, configureRam } from '../../utils/componentModel';
 import { createSubcircuitInstance } from '../../utils/subcircuitManager';
 import type { GateBuild } from '../../gatesynth';
 import { withState } from '../../parts/verilogEntity/model';

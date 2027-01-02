@@ -10,7 +10,7 @@
 import './env';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { createComponentInstance } from '../../src/utils/circuitEngine';
+import { createComponentInstance } from '../../src/utils/componentModel';
 import { createPart, getPart } from '../../src/parts';
 import { machineRuntime, loadKernel, setInitrd, typeInto, type MachineRuntime } from '../../src/parts/osMachine/runtime';
 import { machineState } from '../../src/parts/osMachine/model';

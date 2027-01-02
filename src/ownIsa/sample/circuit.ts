@@ -28,7 +28,7 @@
 //           c0 EPC  c1 STATUS  c2 CAUSE  c3 IVEC  c4-c7 read 0
 //  14, 12 fn 4-7, 13 fn 2-7: illegal. With IE = 1 the trap with CAUSE = 3 and EPC = PC, with IE = 0 a halt
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
-import { configureArith, configureIo, configureMem, configureRam } from '../../utils/circuitEngine';
+import { configureArith, configureIo, configureMem, configureRam } from '../../utils/componentModel';
 import { MEM_PAGE_SIZE } from '../../parts/shared/ram';
 import { Sheet, type Pin } from '../../presets/rv32i/sheet';
 import { LDS16_DMEM_ADDR_BITS, LDS16_IMEM_ADDR_BITS, LDS16_LABELS } from './memoryMap';

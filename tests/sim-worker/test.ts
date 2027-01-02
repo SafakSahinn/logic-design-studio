@@ -13,7 +13,7 @@ import { applyLists, diffLists, type CircuitLists } from '../../src/simWorker/de
 import { SimRunLoop } from '../../src/simWorker/runLoop';
 import { handleToWorker } from '../../src/simWorker/host';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition } from '../../src/utils/subcircuitManager';
-import { createComponentInstance, updatePinPositions } from '../../src/utils/circuitEngine';
+import { createComponentInstance, updatePinPositions } from '../../src/utils/componentModel';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
 import { phasesAfter, type FromWorker, type ToWorker } from '../../src/simWorker/protocol';
 import { isRv32iReset, rv32iImageFromElf, rv32iMemSizesOf, withRv32iImage } from '../../src/rv32iProgram/load';

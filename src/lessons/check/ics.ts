@@ -2,7 +2,7 @@
 // (binder rules with port names instead of labels, no IC name needed), and the harness an IC is tested in: a hidden
 // circuit with one instance of it, an input switch per input port and an output LED per output port.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
-import { createComponentInstance, setBitWidth, updatePinPositions } from '../../utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../presets';
 import { createSubcircuitInstance, subcircuitPortWidth } from '../../utils/subcircuitManager';
 import type { IcSpec, Lesson, RoleSpec } from '../types';

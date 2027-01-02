@@ -9,7 +9,7 @@ import { TTL_CHIPS, TTL_GROUPS, type TtlGroup } from '../parts/ttl/chips';
 import { TTL_CHIP_IDS, type TtlChipId } from '../parts/ttl/ids';
 import ttlEn from '../parts/ttl/locales/en.json';
 import ttlTr from '../parts/ttl/locales/tr.json';
-import { configureRam } from './circuitEngine';
+import { configureRam } from './componentModel';
 import en from './datasheetLocales/en.json';
 import tr from './datasheetLocales/tr.json';
 import genEn from './datasheetLocales/generated/en.json';

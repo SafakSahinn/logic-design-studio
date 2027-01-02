@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Binary, Download, Eraser, FolderOpen, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../types/circuit';
-import { MEM_PAGE_SIZE, getRamConfig } from '../utils/circuitEngine';
+import { MEM_PAGE_SIZE, getRamConfig } from '../utils/componentModel';
 import { memToRawText, rawTextToMem } from '../utils/memImage';
 import { tp } from './panelText';
 

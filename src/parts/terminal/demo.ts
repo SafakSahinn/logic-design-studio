@@ -10,7 +10,14 @@
 // The gate-built UART runs 4 clock cycles a bit (a 2-bit baud counter), 8N1, with the same timing as the UART part:
 // its TX waveform matches the UART part's bit for bit (tests/terminal). The labels come from presetLocales by part id.
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../types/circuit';
-import { configureMem, configureRam, createComponentInstance, pinKey, setBitWidth, updatePinPositions } from '../../utils/circuitEngine';
+import {
+  configureMem,
+  configureRam,
+  createComponentInstance,
+  pinKey,
+  setBitWidth,
+  updatePinPositions,
+} from '../../utils/componentModel';
 import { configureSplitter } from '../splitter/model';
 import { configureUart } from '../uart/model';
 import { configureTerm, type TermConfig } from './model';

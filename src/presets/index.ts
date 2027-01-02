@@ -78,7 +78,7 @@ import {
   pinKey,
   setBitWidth,
   updatePinPositions,
-} from '../utils/circuitEngine';
+} from '../utils/componentModel';
 
 /**
  * Preset builder: a part by type, position, label and id with its width / splitter / extender / selector /

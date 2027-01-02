@@ -14,7 +14,8 @@
 // UART of the presets against it bit for bit).
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
-import { createComponentInstance, simulateCircuit, tickClocks, updatePinPositions } from '../../utils/circuitEngine';
+import { simulateCircuit, tickClocks } from '../../utils/circuitEngine';
+import { createComponentInstance, updatePinPositions } from '../../utils/componentModel';
 import { resetCircuitState } from '../../utils/testVectorRunner';
 import { getPart } from '../../parts';
 import { termPinKey } from '../../parts/terminal/model';

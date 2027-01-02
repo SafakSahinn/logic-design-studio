@@ -15,7 +15,7 @@
 //        halt      1 while the instruction is ECALL / EBREAK: the core stops on the clock edge
 // A load gets the whole word in dRead: picking and extending the byte or half word is the CPU's work.
 import type { CustomSubcircuit } from '../../types/circuit';
-import { configureMem, configureRam } from '../../utils/circuitEngine';
+import { configureMem, configureRam } from '../../utils/componentModel';
 import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { memPagesOf, rv32iMmio, type Rv32iTemplate } from './template';

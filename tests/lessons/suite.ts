@@ -13,7 +13,8 @@
 import '../fast-diff/det';
 import { setLanguage, SUPPORTED_LANGUAGES, type Language } from '../../src/i18n';
 import i18n from '../../src/i18n';
-import { createComponentInstance, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
+import { simulateCircuit } from '../../src/utils/circuitEngine';
+import { createComponentInstance, updatePinPositions } from '../../src/utils/componentModel';
 import { buildSubcircuitFromSelection, deleteCustomSubcircuits, getAllSubcircuits, saveCustomSubcircuits } from '../../src/utils/subcircuitManager';
 import { resetCircuitState } from '../../src/utils/testVectorRunner';
 import { repairWires } from '../../src/utils/wiringEngine';

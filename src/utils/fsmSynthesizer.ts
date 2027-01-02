@@ -1,6 +1,7 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import type { LogicValue, SignalValue } from '../types/logic';
-import { createComponentInstance, simulateCircuit, updatePinPositions } from './circuitEngine';
+import { simulateCircuit } from './circuitEngine';
+import { createComponentInstance, updatePinPositions } from './componentModel';
 import { te } from './engineText';
 import { solveKMap } from './kmapSolver';
 import { repairWires } from './wiringEngine';

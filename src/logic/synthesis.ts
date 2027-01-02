@@ -1,7 +1,8 @@
 // A gate circuit built from a Boolean expression: standard gates, or a NAND-only / NOR-only network.
 import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
-import { COMPONENT_CATALOG, createComponentInstance, simulateCircuit, updatePinPositions } from '../utils/circuitEngine';
+import { simulateCircuit } from '../utils/circuitEngine';
+import { COMPONENT_CATALOG, createComponentInstance, updatePinPositions } from '../utils/componentModel';
 import { repairWires } from '../utils/wiringEngine';
 import { te } from '../utils/engineText';
 import { parseBooleanExpression, type ASTNode } from './parse';

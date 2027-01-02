@@ -5,12 +5,7 @@
  */
 import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../types/circuit';
 import { MAX_BIT_WIDTH } from '../types/logic';
-import {
-  GATE_WIDTH_TYPES,
-  getGateWidth,
-  setGateWidth,
-  updatePinPositions,
-} from './circuitEngine';
+import { GATE_WIDTH_TYPES, getGateWidth, setGateWidth, updatePinPositions } from './componentModel';
 import { snapPt10 } from './wiringEngine';
 import { te } from './engineText';
 import type { EngUnit } from '../parts';

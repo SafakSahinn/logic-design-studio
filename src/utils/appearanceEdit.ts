@@ -19,7 +19,7 @@ import {
   type Facing,
 } from './subcircuitAppearance';
 import { snapPt10, rerouteWiresToRemappedPins } from './wiringEngine';
-import { updatePinPositions } from './circuitEngine';
+import { updatePinPositions } from './componentModel';
 import { chipWidthOf } from '../parts/subcircuit/chip';
 import { createDynamicShape, dynamicShapeValid, resolveDynamicTemplate } from './dynamicElements';
 import { te } from './engineText';

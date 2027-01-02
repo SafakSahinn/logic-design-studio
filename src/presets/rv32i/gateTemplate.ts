@@ -3,7 +3,7 @@
 // game console with them (opening with Snake), the gate-level ALU on a bench of switches and hex digits, and a sheet
 // with every IC of the gate library to open.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
-import { configureIo } from '../../utils/circuitEngine';
+import { configureIo } from '../../utils/componentModel';
 import { Sheet } from './sheet';
 import { buildRv32iTemplate, type Rv32iTemplate, type Rv32iTemplateOptions } from './template';
 import { RV32I_DEMO_WORDS } from './demo';

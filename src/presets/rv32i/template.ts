@@ -13,7 +13,7 @@
 // ECALL / EBREAK halt the core too (after the PC moves past them, as Rv32imCore does). RESET clears the PC, the
 // registers, OUT, EXIT, the cycle counter and the halt.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
-import { configureIo, configureMem, configureRam } from '../../utils/circuitEngine';
+import { configureIo, configureMem, configureRam } from '../../utils/componentModel';
 import { MEM_PAGE_SIZE } from '../../parts/shared/ram';
 import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';

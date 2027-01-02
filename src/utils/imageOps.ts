@@ -3,7 +3,7 @@
  * tools (Optimize, Make white transparent) on a canvas. The pure rules (sizes, the white flood fill) live in
  * circuitEngine so the tests can run them without a browser.
  */
-import { IMAGE_MAX_DIMENSION, imageOptimizedSize, type ImageScale, whiteToTransparent } from './circuitEngine';
+import { IMAGE_MAX_DIMENSION, imageOptimizedSize, type ImageScale, whiteToTransparent } from './componentModel';
 import { te } from './engineText';
 
 /** File types the chooser offers (BMP is also read, which clipboard paste accepts) */

@@ -9,7 +9,7 @@
 // - aSel[2]: 0 rs1, 1 PC (AUIPC), 2 zero (LUI); bSel: 0 rs2, 1 the immediate
 // - wbSel[2]: 0 ALU, 1 load data, 2 PC + 4 (JAL / JALR)
 import type { CustomSubcircuit } from '../../types/circuit';
-import { configureArith, configureMem } from '../../utils/circuitEngine';
+import { configureArith, configureMem } from '../../utils/componentModel';
 import { Sheet, type Pin } from './sheet';
 import { RV32I_MMIO_REG_BITS } from './memoryMap';
 

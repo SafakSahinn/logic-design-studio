@@ -6,7 +6,7 @@
 //                        flip-flop): it rises as the frame's last pixel is painted, so the screen only shows whole frames
 // docs/frame-latch.md (and .tr.md) walks through both. Parts are placed by the sheet builder (no two overlap).
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
-import { configureArith, configureMem, configureVideo } from '../../utils/circuitEngine';
+import { configureArith, configureMem, configureVideo } from '../../utils/componentModel';
 import { Sheet } from '../rv32i/sheet';
 
 type Built = { components: CircuitComponentInstance[]; wires: CircuitWire[] };

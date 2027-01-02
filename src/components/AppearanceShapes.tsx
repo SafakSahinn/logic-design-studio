@@ -1,7 +1,17 @@
 import React from 'react';
 import type { AppearanceDynamicShape, AppearanceFont, AppearancePaint, AppearanceShape, CircuitComponentInstance } from '../types/circuit';
 import { formatBits } from '../types/logic';
-import { TWO_PIN_LED_DEFAULTS, matrixDots, getIoConfig, getIo5Config, rgbLedBits, segmentsLit, ttyScreen, twoPinLedColor, twoPinLedState } from '../utils/circuitEngine';
+import {
+  TWO_PIN_LED_DEFAULTS,
+  matrixDots,
+  getIoConfig,
+  getIo5Config,
+  rgbLedBits,
+  segmentsLit,
+  ttyScreen,
+  twoPinLedColor,
+  twoPinLedState,
+} from '../utils/componentModel';
 import { DYNAMIC_DEFAULTS, ledBarFacing, registerText } from '../utils/dynamicElements';
 import { appearanceTextBox } from '../utils/subcircuitAppearance';
 

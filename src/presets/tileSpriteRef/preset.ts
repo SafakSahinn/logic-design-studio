@@ -8,7 +8,7 @@
 //           sprite 0 across; switches move sprite 1.
 // The circuit draws what the built-in chip draws for the same contents (content.ts, tests/tilesprite).
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
-import { configureMem, configureRam, configureArith, MEM_PAGE_SIZE } from '../../utils/circuitEngine';
+import { configureMem, configureRam, configureArith, MEM_PAGE_SIZE } from '../../utils/componentModel';
 import { configureVideoPins } from '../../parts/rgbVideo/model';
 import { configureBitSelector } from '../../parts/bitSelector/model';
 import { Sheet, type Pin } from '../rv32i/sheet';

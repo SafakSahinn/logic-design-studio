@@ -8,7 +8,7 @@
 // so a resize renders).
 
 import { cloneElement, isValidElement, useCallback, useRef, useState, type ReactNode } from 'react';
-import { getComponentSize } from '../utils/circuitEngine';
+import { getComponentSize } from '../utils/componentModel';
 import type { CircuitComponentInstance } from '../types/circuit';
 
 /** Room around the visible canvas, in screen pixels and in canvas units (labels, pin stubs, badges past a part's box) */

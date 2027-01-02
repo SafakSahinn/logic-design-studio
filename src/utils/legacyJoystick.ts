@@ -1,5 +1,5 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
-import { updatePinPositions } from './circuitEngine';
+import { updatePinPositions } from './componentModel';
 import { rerouteWiresToRemappedPins, snapPt10 } from './wiringEngine';
 
 /**

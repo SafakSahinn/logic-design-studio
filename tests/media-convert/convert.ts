@@ -8,7 +8,7 @@
 import '../fast-diff/det';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createComponentInstance, configureRam } from '../../src/utils/circuitEngine';
+import { createComponentInstance, configureRam } from '../../src/utils/componentModel';
 import { rawTextToMem } from '../../src/utils/memImage';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { videoRgb } from '../../src/parts/rgbVideo/model';

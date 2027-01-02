@@ -12,7 +12,7 @@ import '../fast-diff/det';
 //     app, and redrew it).
 // Exits with code 1 on any failure.
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
-import { updatePinPositions } from '../../src/utils/circuitEngine';
+import { updatePinPositions } from '../../src/utils/componentModel';
 import { registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { allGateIcs, allPrivGateIcs } from '../../src/presets/rv32i/gates';
 import {

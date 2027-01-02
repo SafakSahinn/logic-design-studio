@@ -9,7 +9,8 @@ import '../fast-diff/det';
 // tests/v4-gate-priv runs it so).
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { createComponentInstance, setBitWidth, setKernelRuns, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
+import { setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/componentModel';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { AMO_FUNCT5, decode } from '../../src/soc/rv32im/isa';

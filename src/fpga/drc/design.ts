@@ -3,7 +3,7 @@
 // parts, and what the HDL export warns about.
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
 import { getPart, isClockPart } from '../../parts';
-import { pinKey } from '../../utils/circuitEngine';
+import { pinKey } from '../../utils/componentModel';
 import { getHdlWarnings, getTopLevelPorts } from '../../utils/hdlGenerator';
 import { getLogicalConnections } from '../../utils/wiringEngine';
 import { ownLabel } from '../map/model';

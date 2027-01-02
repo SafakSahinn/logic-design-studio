@@ -6,14 +6,8 @@ import type {
 } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { summarizeBits } from '../types/logic';
-import {
-  createComponentInstance,
-  isPurePart,
-  pureLoopIn,
-  pureReach,
-  simulateCircuit,
-  updatePinPositions,
-} from './circuitEngine';
+import { isPurePart, pureLoopIn, pureReach, simulateCircuit } from './circuitEngine';
+import { createComponentInstance, updatePinPositions } from './componentModel';
 import { getInternalWires, snapTo10 } from './wiringEngine';
 import { getPart, type InnerCircuit, type InnerPortReader } from '../parts';
 import { upgradeLegacySubcircuit } from './legacyMemory';

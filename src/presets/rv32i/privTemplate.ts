@@ -19,7 +19,7 @@
 // The option romDataPort (romPort.ts) adds the ROM data port: loads from the ROM region read IMEM's second port, a
 // store there is a store access fault (mcause 7).
 import type { CircuitComponentInstance, CustomSubcircuit } from '../../types/circuit';
-import { configureMem, configureRam } from '../../utils/circuitEngine';
+import { configureMem, configureRam } from '../../utils/componentModel';
 import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { rv32iPrivUnits } from './privUnits';

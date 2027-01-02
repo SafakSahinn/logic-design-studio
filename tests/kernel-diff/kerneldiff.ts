@@ -14,7 +14,20 @@ import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { createClockRunner, createComponentInstance, pinKey, setBitWidth, setGateWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import {
+  createClockRunner,
+  setKernelRuns,
+  setRtcClock,
+  simulateCircuit,
+  tickClocks,
+} from '../../src/utils/circuitEngine';
+import {
+  createComponentInstance,
+  pinKey,
+  setBitWidth,
+  setGateWidth,
+  updatePinPositions,
+} from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { applyTruthTableInputs } from '../../src/logic/truthTable';
 import { allParts, configureArithPins, configureDipSwitchPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, getPart, ramPinKeys, toggleDipSwitch } from '../../src/parts';

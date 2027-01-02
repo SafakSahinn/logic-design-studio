@@ -6,7 +6,7 @@ import type { EdgePinRole, PartDefinition } from '../../src/parts/registry';
 import { edgePinKey } from '../../src/parts/shared/edgeRoles';
 import { TTL_CHIPS, ttlPorts } from '../../src/parts/ttl/chips';
 import { TTL_EDGE } from '../../src/parts/ttl/edge';
-import { createComponentInstance } from '../../src/utils/circuitEngine';
+import { createComponentInstance } from '../../src/utils/componentModel';
 
 type C = CircuitComponentInstance;
 

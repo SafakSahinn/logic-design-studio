@@ -1,6 +1,7 @@
 // Structural checks (design section 4.3): what the circuit is made of. Cheap; they run on every edit.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
-import { pinKey, simulateCircuit } from '../../utils/circuitEngine';
+import { simulateCircuit } from '../../utils/circuitEngine';
+import { pinKey } from '../../utils/componentModel';
 import { resetCircuitState } from '../../utils/testVectorRunner';
 import { getLogicalConnections } from '../../utils/wiringEngine';
 import { subcircuitIsPure } from '../../utils/subcircuitManager';

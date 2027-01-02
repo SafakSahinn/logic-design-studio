@@ -16,7 +16,7 @@
 //     mtvec = 0 the core halts with the PC on the store. mtval reads 0, as for every T-circuit trap.
 // The existing unit ICs keep their ports and their behaviour. Their gate-level twins are in gates/romPort.ts.
 import type { CircuitComponentInstance, CustomSubcircuit } from '../../types/circuit';
-import { configureArith, configureRam } from '../../utils/circuitEngine';
+import { configureArith, configureRam } from '../../utils/componentModel';
 import { Sheet, type Pin } from './sheet';
 
 export const RV32I_ROM_PORT_IC_VERSION = 1;

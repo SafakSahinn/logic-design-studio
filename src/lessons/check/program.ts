@@ -7,7 +7,8 @@
 // The first instruction that diverged is reported with its disassembly, which points straight at the part that is
 // wrong (the student's ALU, for lesson 11).
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
-import { createClockRunner, pinKey, simulateCircuit } from '../../utils/circuitEngine';
+import { createClockRunner, simulateCircuit } from '../../utils/circuitEngine';
+import { pinKey } from '../../utils/componentModel';
 import { resetCircuitState } from '../../utils/testVectorRunner';
 import { registerSubcircuit } from '../../utils/subcircuitManager';
 import { assemble } from '../../soc/asm/assembler';

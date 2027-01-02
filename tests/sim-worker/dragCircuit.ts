@@ -11,7 +11,7 @@
 //   an IC (dragIc)   -> the slider into a register on CLK, the pushbutton's edges into a counter -> probes ric, cic
 //   matrix keypad    -> PmodKYPD mode, row 0 low: key 0 / key 1 pull column 0 / 1 low; NOT -> counters -> ck0, ck1
 import '../../src/parts';
-import { configureMem } from '../../src/utils/circuitEngine';
+import { configureMem } from '../../src/utils/componentModel';
 import { configureIo5Pins } from '../../src/parts/shared/io5';
 import { joystickValue } from '../../src/parts/joystick/model';
 import { Sheet, type Pin } from '../../src/presets/rv32i/sheet';

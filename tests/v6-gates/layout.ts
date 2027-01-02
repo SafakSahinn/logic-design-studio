@@ -4,7 +4,7 @@
 // the right), and the wires cross each other at most a bound per sheet (a crossing: a horizontal and a vertical
 // segment of two different nets that meet away from their ends).
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
-import { getComponentSize } from '../../src/utils/circuitEngine';
+import { getComponentSize } from '../../src/utils/componentModel';
 import { CHIP_WIDTH, chipLabelColumn, chipPinLabel } from '../../src/parts/subcircuit/chip';
 
 interface Box {

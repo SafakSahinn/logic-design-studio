@@ -12,7 +12,8 @@ import '../fast-diff/det';
 // Exits with code 1 when either grows past its bound.
 // usage (bundled by run.mjs): node --expose-gc memory.js
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
-import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions } from '../../src/utils/circuitEngine';
+import { setKernelRuns } from '../../src/utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/componentModel';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { kernelSimulate } from '../../src/kernel/engine';
 import { allGateIcs, rv32iGateUnits } from '../../src/presets/rv32i/gates';

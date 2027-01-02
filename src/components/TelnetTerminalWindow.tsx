@@ -5,7 +5,7 @@ import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eraser, Network, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../types/circuit';
-import { getIo5cConfig, telnetSent } from '../utils/circuitEngine';
+import { getIo5cConfig, telnetSent } from '../utils/componentModel';
 import { keyToTelnetBytes, terminalScreen, textToTelnetBytes, type LdsNetStatus } from '../utils/telnetNet';
 import { tp } from './panelText';
 

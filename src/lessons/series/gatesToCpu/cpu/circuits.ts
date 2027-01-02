@@ -2,7 +2,7 @@
 // `continue` starters fall back to (a 4-bit adder and the 32-bit ALU, named "... (reference)" in the UI language),
 // and the CPU the student puts their ALU into. Built with the preset Sheet builder, so parts keep fixed ids.
 import type { CircuitComponentInstance, CustomSubcircuit } from '../../../../types/circuit';
-import { configureArith } from '../../../../utils/circuitEngine';
+import { configureArith } from '../../../../utils/componentModel';
 import { createSubcircuitInstance } from '../../../../utils/subcircuitManager';
 import { Sheet, type Pin } from '../../../../presets/rv32i/sheet';
 import { rv32iReferenceCpu, rv32iSkeleton } from '../../../../presets/rv32i/skeleton';

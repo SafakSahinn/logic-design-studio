@@ -7,7 +7,17 @@
 // part of the circuit; the "fast engine" rows time the engine's own fast mode for comparison.
 //
 // Bundled and run by run.mjs (npm run bench). Not part of the app build.
-import { createClockRunner, createComponentInstance, setKernelRuns, setRtcClock, setWarmRuns, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import {
+  createClockRunner,
+  setKernelRuns,
+  setRtcClock,
+  setWarmRuns,
+  simulateCircuit,
+  simulateCircuitStep,
+  tickClocks,
+  type SimulationOptions,
+} from '../../src/utils/circuitEngine';
+import { createComponentInstance } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 

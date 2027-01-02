@@ -13,7 +13,15 @@ import './det';
 import { resetDet } from './det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
-import { COMPONENT_CATALOG, createClockRunner, createComponentInstance, setRtcClock, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import {
+  createClockRunner,
+  setRtcClock,
+  simulateCircuit,
+  simulateCircuitStep,
+  tickClocks,
+  type SimulationOptions,
+} from '../../src/utils/circuitEngine';
+import { COMPONENT_CATALOG, createComponentInstance } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { setTtlClock } from '../../src/parts/ttl/chips';

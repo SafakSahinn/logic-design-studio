@@ -7,7 +7,7 @@
 //   IRQ0            <- a push button (an external interrupt, PLIC source 24)
 // The other GPIO in bits are left open (the joining splitter's other ends float), so those pins read their pull-up.
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
-import { configureIo } from '../../utils/circuitEngine';
+import { configureIo } from '../../utils/componentModel';
 import { configureSplitter } from '../../parts';
 import { Sheet } from '../rv32i/sheet';
 import { OS_GPIO_ELF } from './gpioDemoElf';

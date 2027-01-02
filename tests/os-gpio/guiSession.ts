@@ -3,7 +3,7 @@
 //   worker  the preset "OS machine: LEDs, switches and a button" with a clock beside it (not wired), fast mode
 //   osPart  an OS machine, pins open, for gui.mjs to put beside the Brick Game device (rv32i_brick_6) as the app opened it
 import '../fast-diff/det';
-import { createComponentInstance, updatePinPositions } from '../../src/utils/circuitEngine';
+import { createComponentInstance, updatePinPositions } from '../../src/utils/componentModel';
 import { CIRCUIT_PRESETS } from '../../src/presets';
 import { createPart } from '../../src/parts';
 import type { CircuitComponentInstance } from '../../src/types/circuit';

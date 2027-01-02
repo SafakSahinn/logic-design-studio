@@ -9,7 +9,7 @@
 // docs/vga-from-gates.md (and .tr.md) walks through building the last two by hand. Parts are placed by the sheet
 // builder (no two overlap), so only the order of the columns is chosen here.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
-import { configureArith, configureMem, configureRam } from '../../utils/circuitEngine';
+import { configureArith, configureMem, configureRam } from '../../utils/componentModel';
 import { configureBitSelector } from '../../parts/bitSelector/model';
 import { configureMon } from '../../parts/vgaMonitor/model';
 import { FONT_8X8 } from '../../parts/vgaText/font';

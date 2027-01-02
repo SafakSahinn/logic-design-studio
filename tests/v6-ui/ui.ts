@@ -5,7 +5,8 @@
 import '../fast-diff/det';
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { createComponentInstance, setBitWidth, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
+import { simulateCircuit } from '../../src/utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/componentModel';
 import { peekSubcircuitDefinition, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { buildInWorker } from '../../src/hdlGates/client';
 import { synthesizeVerilog } from '../../src/hdl/verilog/synth';

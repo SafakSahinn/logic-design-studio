@@ -14,7 +14,8 @@ import '../fast-diff/det';
 // usage (bundled by run.mjs): node units.js [vectors]
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions } from '../../src/utils/circuitEngine';
+import { setKernelRuns } from '../../src/utils/circuitEngine';
+import { createComponentInstance, setBitWidth, updatePinPositions } from '../../src/utils/componentModel';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { allGateIcs, allPrivGateIcs, gateIcId, RV32I_PRIV_GATE_IC_IDS, RV32I_ROM_PORT_GATE_IC_IDS, rv32iPrivGateUnits, rv32iRomPortGateUnits, type Rv32iPrivUnitName } from '../../src/presets/rv32i/gates';

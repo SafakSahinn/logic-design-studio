@@ -19,7 +19,7 @@
 // HALTED). The parts keep the template's labels (IMEM, DMEM, RESET, HALTED, CPU), so the program window loads and
 // the debugger reads this circuit as it does the template.
 import type { CircuitComponentInstance, CustomSubcircuit } from '../../types/circuit';
-import { configureIo, configureMem, configureRam, getComponentSize } from '../../utils/circuitEngine';
+import { configureIo, configureMem, configureRam, getComponentSize } from '../../utils/componentModel';
 import { Sheet, type Pin } from './sheet';
 import { rv32iReferenceCpu } from './skeleton';
 import { memPagesOf, type Rv32iTemplate } from './template';
