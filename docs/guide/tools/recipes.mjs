@@ -268,7 +268,7 @@ export const RECIPES = [
   preset('counter', 'counter_hex_demo', 3500),
   dialog('presets', 'half_adder', (h) => h.menu('menu.file', h.T('canvas', 'menu.presets').replace(/\.+$/, ''))),
   dialog('truth-table', 'full_adder', (h) => h.click(h.T('canvas', 'toolbar.truthTable'))),
-  dialog('kmap', 'full_adder', (h) => h.click('K-Map')),
+  dialog('kmap', 'full_adder', (h) => toolsItem(h, 'data-kmap-open-menu')),
   dialog('synth', 'half_adder', (h) => h.click(h.T('canvas', 'toolbar.synth'))),
   dialog('scope', 'counter_hex_demo', (h) => h.click(h.T('canvas', 'toolbar.scope')), 6000, true),
   dialog('fsm', 'half_adder', (h) => h.click(h.T('canvas', 'toolbar.fsm'))),
