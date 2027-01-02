@@ -13,11 +13,9 @@ import {
   translateWiresForMovedComponents,
   computeGroupDragDeltas,
   getWireOrthogonalSegments,
-  segmentsToSvgPath,
   getClosestPointOnWire,
   computeCircuitJunctions,
   type WirePoint,
-  type WireDirection,
 } from '../utils/wiringEngine';
 // Edits leave an IC sheet's pin-to-pin wires as they are unless the edit is about them (wiringEngine keepPinWires)
 const KEEP_PIN_WIRES = { keepPinWires: true } as const;
@@ -95,7 +93,6 @@ import {
   Play,
   Pause,
   StepForward,
-  RotateCcw,
   Trash2,
   Shapes,
   Cpu,
@@ -103,16 +100,9 @@ import {
   Plus,
   Undo2,
   Redo2,
-  RotateCw,
-  Copy,
-  Edit3,
   Table,
   X,
-  ZoomIn,
-  ZoomOut,
   Maximize2,
-  Download,
-  Upload,
   Image as ImageIcon,
   Sparkles,
   Keyboard,
@@ -120,24 +110,17 @@ import {
   ChevronUp,
   Search,
   BookOpen,
-  Volume2,
-  VolumeX,
   FileText,
   Package,
   Check,
-  Grid,
   FileCode,
   Code2,
   FlaskConical,
   Workflow,
   Binary,
-  StickyNote,
-  Square,
   Moon,
   Sun,
   BarChart3,
-  Hand,
-  MousePointer,
   Bug,
   SquareTerminal,
 } from 'lucide-react';
@@ -146,6 +129,13 @@ import { StatsDialog } from './dialogs/StatsDialog';
 import { AttrPanel } from './panels/AttrPanel';
 import { PaletteBar } from './panels/PaletteBar';
 import { SheetTabs } from './panels/SheetTabs';
+import { WebTopBar } from './panels/WebTopBar';
+import { TIMING_KEYS } from './timingKeys';
+import type { AnnotationEdit, PartDrawCache, PinDrawCache, SegmentDragStart, WireDrawCache, WireGeoCache, WireJointDrag, WireLatest, WiringFrom } from './canvas/canvasTypes';
+import { ExpressionHud, MultiSelectionBar, SelectionBar, ZoomControls } from './canvas/CanvasOverlays';
+import { AnnotationControls, AnnotationLayer } from './canvas/CanvasAnnotations';
+import { PartLayer } from './canvas/CanvasParts';
+import { WireLayer, WiringPreview } from './canvas/CanvasWires';
 import { FsmDialog } from './dialogs/FsmDialog';
 import { HdlDialog } from './dialogs/HdlDialog';
 import { SubcircuitPackDialog } from './dialogs/SubcircuitPackDialog';
@@ -169,7 +159,6 @@ import {
   GraduationCap,
   Zap,
   SlidersHorizontal,
-  Timer,
 } from 'lucide-react';
 import {
   applyAttribute,
@@ -185,7 +174,7 @@ import {
   TTL_CHIPS, TTL_GROUPS, setTtlRunning, ttlChipOf, ttlGroupTitle, ttlNextDeadline, ttlNow,
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
-import { CLOCK_BUTTON_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
+import { CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
 import { setAppSoundMuted, setMachineSheet } from '../parts/osMachine/runtime';
 import {
   getAllSubcircuits,
@@ -203,7 +192,7 @@ import {
 } from '../utils/subcircuitManager';
 import { GatesDialog, besidePoint, hdlGatesText, placeGates, probeInstance, staleICs, type GatesDialogRequest, type GatesPlaceRequest } from '../hdlGates';
 import type { CustomSubcircuit, SubcircuitAppearance } from '../types/circuit';
-import { bitsToNumber, bitsToString, type SignalValue } from '../types/logic';
+import type { SignalValue } from '../types/logic';
 import { generateVCD, type WaveformValue } from '../utils/vcdGenerator';
 import {
   CHRONO_DEFAULT_LIMIT,
@@ -277,16 +266,8 @@ const FRAMED_SCREEN_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonito
  *  stay dark while a program works such a chip */
 const FRAMED_FIRST_SCREEN_TYPES = new Set<string>(['vgaMonitor', 'tileSprite', 'terminal']);
 
-// Dictionary keys of the timing modes (Aşama 7g-3, fast mode 7g-5d): menu item, its tooltip, status bar word
-const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip: string; status: string }> = {
-  unit: { menu: 'menu.timingUnit', menuTip: 'menu.timingUnitTip', status: 'status.timingUnit' },
-  timed: { menu: 'menu.timingTimed', menuTip: 'menu.timingTimedTip', status: 'status.timingTimed' },
-  fast: { menu: 'menu.timingFast', menuTip: 'menu.timingFastTip', status: 'status.timingFast' },
-};
 import { buildExportSvg } from '../utils/canvasExport';
-import { WireCanvas, WireLookPaths, type WireToDraw } from './wireCanvas';
-import { junctionLook, wireLook } from './wireLook';
-import { hideDrawing, partOffView, useElementSize, type CanvasView } from './partCulling';
+import { useElementSize, type CanvasView } from './partCulling';
 import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import type { BoardMapping } from '../fpga';
 import { readSheetMappings } from '../fpga/map/persist';
@@ -315,7 +296,6 @@ import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/
 import { ToolboxIcon } from './icons/toolboxIcons';
 import { DesktopLeftToolbox, type DesktopToolboxActions } from './DesktopLeftToolbox';
 import { DesktopRibbon, type DesktopRibbonActions } from './DesktopRibbon';
-import { ClockRateSelect } from './ClockRateSelect';
 import { ClockBudget } from './clockBudget';
 import { icMayHold } from '../utils/icContents';
 import {
@@ -461,17 +441,6 @@ export interface LogicCircuitSimulatorProps {
   desktopMode?: boolean;
 }
 
-/** Colours of a note or a frame: border, body, header and text */
-const ANNOTATION_COLORS = {
-  blue: { border: '#3b82f6', bg: '#eff6ff', header: '#2563eb', text: '#1e40af' },
-  emerald: { border: '#10b981', bg: '#ecfdf5', header: '#059669', text: '#065f46' },
-  amber: { border: '#f59e0b', bg: '#fffbeb', header: '#d97706', text: '#92400e' },
-  purple: { border: '#a855f7', bg: '#faf5ff', header: '#7c3aed', text: '#5b21b6' },
-  rose: { border: '#f43f5e', bg: '#fff1f2', header: '#e11d48', text: '#9f1239' },
-  slate: { border: '#64748b', bg: '#f8fafc', header: '#475569', text: '#1e293b' },
-};
-const annotationColors = (color: CircuitAnnotation['color']) => ANNOTATION_COLORS[color || 'blue'];
-
 export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ desktopMode = false }) => {
   // Re-render on a UI language change: registry parts read their texts (palette, attribute rows) while rendering
   useTranslation();
@@ -591,7 +560,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [annotations, setAnnotations] = useState<CircuitAnnotation[]>([]);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   // Inline editor for a note/frame title or a note's body text (opened by double-click)
-  const [editingAnnotation, setEditingAnnotation] = useState<{ id: string; field: 'title' | 'text'; draft: string } | null>(null);
+  const [editingAnnotation, setEditingAnnotation] = useState<AnnotationEdit | null>(null);
   const cancelAnnotationEditRef = useRef(false);
 
   // Command Palette / Spotlight Quick Search (Ctrl+K)
@@ -628,20 +597,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
 
   // Active wiring state (direction-locked orthogonal segment drawing)
-  const [wiringFrom, setWiringFrom] = useState<{
-    compId: string;
-    pinId: string;
-    pinType: 'input' | 'output';
-    x: number;
-    y: number;
-    direction?: WireDirection;
-    hasDragged?: boolean;
-    clickedWireId?: string;
-    branchPoint?: { x: number; y: number };
-    sourceWireId?: string;
-    extendingWireId?: string;
-    waypoints?: { x: number; y: number }[];
-  } | null>(null);
+  const [wiringFrom, setWiringFrom] = useState<WiringFrom | null>(null);
 
   const [mousePos, setMousePos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -998,11 +954,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [draggingCompId, setDraggingCompId] = useState<string | null>(null);
 
   // Manhattan wire corner / segment dragging state (supports waypoints)
-  const [draggingWireJoint, setDraggingWireJoint] = useState<{
-    wireId: string;
-    type: 'corner1' | 'corner2' | 'segment' | 'waypoint';
-    index?: number;
-  } | null>(null);
+  const [draggingWireJoint, setDraggingWireJoint] = useState<WireJointDrag | null>(null);
   // Wire drag-to-branch state (pull a branch from anywhere on a wire)
   const wireDragStartRef = useRef<{
     wireId: string;
@@ -1020,17 +972,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Set when a wire is finished on mouseup, so the click event of that same gesture doesn't start a new wire
   const suppressPinClickRef = useRef<boolean>(false);
   // Wires/components as they were when a segment drag started (segment moves are recomputed from it)
-  const segmentDragStartRef = useRef<{
-    components: CircuitComponentInstance[];
-    wires: CircuitWire[];
-    didMove: boolean;
-  } | null>(null);
+  const segmentDragStartRef = useRef<SegmentDragStart | null>(null);
 
-  const draggingWireJointRef = useRef<{
-    wireId: string;
-    type: 'corner1' | 'corner2' | 'segment' | 'waypoint';
-    index?: number;
-  } | null>(null);
+  const draggingWireJointRef = useRef<WireJointDrag | null>(null);
 
   // Active component category tab in palette
   const [activeCategory, setActiveCategory] = useState<ComponentCategory>('gates');
@@ -5507,24 +5451,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // partLatest, as a kept drawing (partDrawCache) outlives the render that made it
   const partLatest = useRef({ handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds });
   partLatest.current = { handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds };
-  const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode; hidden?: React.ReactNode }>());
+  const partDrawCacheRef = useRef<PartDrawCache>(new Map());
   // Each wire's kept SVG (see the wire list) and the handlers it reads at event time
-  const wireDrawCacheRef = useRef(
-    new Map<string, {
-      geo: object; fromCompId: string; fromPinId: string; widths: string; conflict: boolean; labelled: boolean;
-      language: string; el: React.ReactNode;
-    }>()
-  );
-  const pinDrawCacheRef = useRef(new Map<string, { key: string; el: React.ReactNode }>());
+  const wireDrawCacheRef = useRef<WireDrawCache>(new Map());
+  const pinDrawCacheRef = useRef<PinDrawCache>(new Map());
   // Each wire's shape (end points and SVG path) and what it was made from
-  const wireGeoCacheRef = useRef(
-    new Map<string, {
-      startPoint: CircuitWire['startPoint']; branchPoint: CircuitWire['branchPoint']; endPoint: CircuitWire['endPoint'];
-      waypoints: CircuitWire['waypoints']; elbowX: CircuitWire['elbowX'];
-      fx?: number; fy?: number; tx?: number; ty?: number; startPt: WirePoint; endPt: WirePoint; pathD: string;
-    }>()
-  );
-  const wireLatest = useRef({ getCanvasCoords, finishWireAtPoint, wiringFrom });
+  const wireGeoCacheRef = useRef<WireGeoCache>(new Map());
+  const wireLatest = useRef<WireLatest>({ getCanvasCoords, finishWireAtPoint, wiringFrom });
   wireLatest.current = { getCanvasCoords, finishWireAtPoint, wiringFrom };
   // What a part's drawing shows besides the part itself; null: never kept (a Telnet draws its peers; the processor
   // cores and SoC parts draw from runtimes outside the circuit, which move on while the part object stays the same)
@@ -7518,623 +7451,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         <div className={desktopMode ? "flex-1 min-w-0 h-full flex flex-col overflow-hidden relative" : "flex flex-col w-full"}>
           {!desktopMode && (
             <>
-              {/* Top Control Bar: Tier 1 - Simulation & Analysis Suite */}
-        <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 shadow-2xs transition-colors ${
-          cadTheme === 'dark' ? 'bg-[#0F172A] border-slate-800' : 'bg-white border-slate-200'
-        }`}>
-          {/* Section 1: Core Simulation Engine Controls */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => setIsRunning(!isRunning)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer shadow-xs transition-all focus:outline-none select-none ${
-                isRunning
-                  ? 'bg-amber-500 hover:bg-amber-600 text-white active:scale-95'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95'
-              }`}
-            >
-              {isRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              <span>{isRunning ? tc('sim.stop') : tc('sim.run')}</span>
-            </button>
-
-            <button
-              onClick={handleSingleStep}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border shadow-2xs flex items-center gap-1.5 cursor-pointer transition-colors select-none ${
-                cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-slate-700 text-blue-300 border-slate-700'
-                  : 'bg-slate-50 hover:bg-blue-50 text-blue-700 border-slate-200'
-              }`}
-              title={tc('toolbar.stepTip')}
-            >
-              <StepForward className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{tc('toolbar.step')}</span>
-            </button>
-
-            {/* Clock Frequency Segmented Control */}
-            <div className={`flex items-center gap-1 p-0.5 rounded-xl border text-xs ${
-              cadTheme === 'dark'
-                ? 'bg-slate-800/90 border-slate-700 text-slate-300'
-                : 'bg-slate-100/80 border-slate-200 text-slate-600'
-            }`}>
-              <span className="px-1.5 text-[11px] font-semibold flex items-center gap-1">
-                <Activity className="w-3 h-3 text-blue-500" />
-                <span className="hidden md:inline">{tc('toolbar.clock')}</span>
-              </span>
-              {CLOCK_BUTTON_RATES.map((hz) => (
-                <button
-                  key={hz}
-                  onClick={() => setClockHz(hz)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer transition-colors outline-none focus:outline-none focus:ring-0 focus-visible:outline-none select-none ${
-                    clockHz === hz
-                      ? cadTheme === 'dark'
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'bg-white text-blue-700 shadow-xs'
-                      : cadTheme === 'dark'
-                      ? 'text-slate-400 hover:text-slate-100'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  {formatHz(hz, true)}
-                </button>
-              ))}
-              <ClockRateSelect
-                clockHz={clockHz}
-                setClockHz={setClockHz}
-                dataName="data-web-clock-more"
-                editRequest={clockCustomRequest}
-                classFor={(active) =>
-                  `px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer outline-none focus:outline-none focus:ring-0 border-0 ${
-                    active
-                      ? cadTheme === 'dark'
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'bg-white text-blue-700 shadow-xs'
-                      : cadTheme === 'dark'
-                      ? 'bg-transparent text-slate-400 hover:text-slate-100'
-                      : 'bg-transparent text-slate-500 hover:text-slate-800'
-                  }`
-                }
-              />
-            </div>
-
-            {/* Timing mode and delay noise (Aşama 7g-3), saved with the project */}
-            <div className={`flex items-center gap-1 p-0.5 rounded-xl border text-xs ${
-              cadTheme === 'dark'
-                ? 'bg-slate-800/90 border-slate-700 text-slate-300'
-                : 'bg-slate-100/80 border-slate-200 text-slate-600'
-            }`}>
-              <span className="px-1.5 text-[11px] font-semibold flex items-center gap-1">
-                <Timer className="w-3 h-3 text-blue-500" />
-                <span className="hidden md:inline">{tc('toolbar.timing')}</span>
-              </span>
-              {(['unit', 'timed', 'fast'] as const).map((mode) => (
-                <button
-                  key={mode}
-                  data-web-timing={mode}
-                  onClick={() => changeSimSettings({ timing: mode })}
-                  title={tc(TIMING_KEYS[mode].menuTip)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors outline-none focus:outline-none focus:ring-0 focus-visible:outline-none select-none ${
-                    simSettings.timing === mode
-                      ? cadTheme === 'dark'
-                        ? 'bg-blue-600 text-white shadow-xs'
-                        : 'bg-white text-blue-700 shadow-xs'
-                      : cadTheme === 'dark'
-                      ? 'text-slate-400 hover:text-slate-100'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  {tc(TIMING_KEYS[mode].status)}
-                </button>
-              ))}
-              <button
-                data-web-noise
-                disabled={simSettings.timing !== 'timed'}
-                aria-pressed={simSettings.noise}
-                onClick={() => changeSimSettings({ noise: !simSettings.noise })}
-                title={tc('menu.delayNoiseTip')}
-                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors outline-none focus:outline-none focus:ring-0 focus-visible:outline-none select-none ${
-                  simSettings.timing !== 'timed'
-                    ? 'text-slate-400 opacity-50 cursor-not-allowed'
-                    : simSettings.noise
-                    ? cadTheme === 'dark'
-                      ? 'bg-blue-600 text-white shadow-xs cursor-pointer'
-                      : 'bg-white text-blue-700 shadow-xs cursor-pointer'
-                    : cadTheme === 'dark'
-                    ? 'text-slate-400 hover:text-slate-100 cursor-pointer'
-                    : 'text-slate-500 hover:text-slate-800 cursor-pointer'
-                }`}
-              >
-                {tc('toolbar.noise')}
-              </button>
-              {simSettings.timing === 'fast' && fastFallback && (
-                <span
-                  data-web-fast-fallback
-                  title={tc('status.fastFallbackTip')}
-                  className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
-                >
-                  {tc('status.fastFallback')}
-                </span>
-              )}
-              {simSettings.timing === 'fast' && !fastFallback && fastOnEngine && (
-                <span
-                  data-web-fast-engine
-                  title={tc('status.fastEngineTip')}
-                  className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
-                >
-                  {tc('status.fastEngine')}
-                </span>
-              )}
-              {clockLagNote && (
-                <span
-                  data-web-clock-lag
-                  title={clockLagNote.tip}
-                  className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
-                >
-                  {clockLagNote.text}
-                </span>
-              )}
-              {rv32iHaltNote && (
-                <span
-                  data-web-rv32i-halt
-                  title={rv32iHaltNote.tip}
-                  className={`px-1.5 text-[11px] font-semibold cursor-help ${
-                    rv32iHaltNote.ok ? (cadTheme === 'dark' ? 'text-emerald-400' : 'text-emerald-600') : cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'
-                  }`}
-                >
-                  {rv32iHaltNote.text}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Section 2: Analysis & Engineering Suite */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 hidden xl:inline-block mr-1">
-              {tc('toolbar.analysisSuite')}
-            </span>
-
-            {/* Truth Table */}
-            <button
-              onClick={() => setShowTruthTable(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border-indigo-800/60'
-                  : 'bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 border-indigo-200/80'
-              }`}
-              title={tc('toolbar.truthTableTip')}
-            >
-              <Table className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden sm:inline">{tc('toolbar.truthTable')}</span>
-              <span className="sm:hidden">{tc('webbar.tableShort')}</span>
-            </button>
-
-            {/* Boolean Logic Synthesizer */}
-            <button
-              onClick={() => setShowSynthesizer(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 border-amber-800/60'
-                  : 'bg-amber-50/80 hover:bg-amber-100 text-amber-800 border-amber-200/80'
-              }`}
-              title={tc('toolbar.synthTip')}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">{tc('toolbar.synth')}</span>
-              <span className="sm:hidden">{tc('webbar.synthShort')}</span>
-            </button>
-
-            {/* Scope / Waveform */}
-            <button
-              onClick={() => setShowWaveform((prev) => !prev)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                showWaveform
-                  ? 'bg-slate-900 text-cyan-300 border-slate-700'
-                  : cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-              title={tc('toolbar.scopeTip')}
-            >
-              <Activity className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden sm:inline">{tc('toolbar.scope')}</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-            </button>
-
-            {/* HDL & FPGA */}
-            <button
-              onClick={() => {
-                setHdlActiveTab('verilog');
-                setShowHdlModal(true);
-              }}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border-emerald-800/60'
-                  : 'bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 border-emerald-200/80'
-              }`}
-              title={tc('toolbar.hdlTip')}
-            >
-              <FileCode className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="hidden lg:inline">HDL & FPGA</span>
-              <span className="lg:hidden">HDL</span>
-            </button>
-
-            {/* FSM Designer */}
-            <button
-              onClick={() => setShowFsmModal(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-pink-950/60 hover:bg-pink-900/80 text-pink-300 border-pink-800/60'
-                  : 'bg-pink-50/80 hover:bg-pink-100 text-pink-700 border-pink-200/80'
-              }`}
-              title={tc('toolbar.fsmTip')}
-            >
-              <Workflow className="w-3.5 h-3.5 text-pink-400" />
-              <span className="hidden md:inline">{tc('toolbar.fsm')}</span>
-              <span className="md:hidden">FSM</span>
-            </button>
-
-            {/* Testbench */}
-            <button
-              onClick={() => {
-                if (!testbenchText) handleAutoGenerateTestbench();
-                setShowTestbenchModal(true);
-              }}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-violet-950/60 hover:bg-violet-900/80 text-violet-300 border-violet-800/60'
-                  : 'bg-violet-50/80 hover:bg-violet-100 text-violet-700 border-violet-200/80'
-              }`}
-              title={tc('toolbar.testbenchTip')}
-            >
-              <FlaskConical className="w-3.5 h-3.5 text-violet-400" />
-              <span className="hidden md:inline">Testbench</span>
-            </button>
-
-            {/* Hex Memory Matrix */}
-            <button
-              onClick={() => handleOpenHexEditor()}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-sky-950/60 hover:bg-sky-900/80 text-sky-300 border-sky-800/60'
-                  : 'bg-sky-50/80 hover:bg-sky-100 text-sky-800 border-sky-200/80'
-              }`}
-              title={tc('toolbar.hexTip')}
-            >
-              <Binary className="w-3.5 h-3.5 text-sky-400" />
-              <span className="hidden md:inline">{tc('toolbar.hex')}</span>
-            </button>
-
-            {/* The RV32I template's C / C++ program window: edit, load an ELF (C-4b; the desktop menu has it under Tools) */}
-            <button
-              data-rv32i-program-open-web
-              onClick={() => setShowRv32iProgram(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
-                  : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
-              }`}
-              title={tRv32iProgram('menu')}
-            >
-              <Code2 className="w-3.5 h-3.5 text-blue-400" />
-              <span className="hidden md:inline">C / C++</span>
-            </button>
-            {/* The own-processor program window (v2.0 B) */}
-            <button
-              data-own-isa-open-web
-              onClick={() => setShowOwnIsa(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-violet-950/60 hover:bg-violet-900/80 text-violet-300 border-violet-800/60'
-                  : 'bg-violet-50/80 hover:bg-violet-100 text-violet-700 border-violet-200/80'
-              }`}
-              title={tOwnIsa('menu')}
-            >
-              <Cpu className="w-3.5 h-3.5 text-violet-400" />
-              <span className="hidden md:inline">ISA</span>
-            </button>
-            {/* The RV32I debugger (C-5) */}
-            <button
-              data-rv32i-debug-open-web
-              onClick={() => setShowRv32iDebug(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
-                  : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
-              }`}
-              title={tRv32iDebug('menu')}
-            >
-              <Bug className="w-3.5 h-3.5 text-blue-400" />
-            </button>
-
-            {/* Circuit Statistics & CMOS Transistor Report */}
-            <button
-              onClick={handleOpenStatsModal}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
-                  : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
-              }`}
-              title={tc('toolbar.statsTip')}
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-blue-400" />
-              <span className="hidden xl:inline">{tc('toolbar.stats')}</span>
-              <span className="xl:hidden">{tc('webbar.statsShort')}</span>
-            </button>
-          </div>
-
-          {/* Section 3: Subcircuits, Datasheets & Persistence */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              onClick={() => setShowSubcircuitModal(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-blue-950/70 hover:bg-blue-900/90 text-blue-300 border-blue-800/60'
-                  : 'bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 text-blue-800 border-blue-200'
-              }`}
-              title={tc('toolbar.packTip')}
-            >
-              <Package className="w-3.5 h-3.5 text-blue-400" />
-              <span className="hidden sm:inline">{tc('toolbar.pack')}</span>
-            </button>
-
-            <button
-              onClick={() => setShowDatasheetModal(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-              title={tc('toolbar.datasheetsTip')}
-            >
-              <FileText className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden sm:inline">Datasheets</span>
-            </button>
-
-            {/* Save / Load / Export cluster */}
-            <div className={`flex items-center gap-0.5 p-1 rounded-xl border shadow-2xs ${
-              cadTheme === 'dark' ? 'bg-slate-800/90 border-slate-700' : 'bg-slate-100/90 border-slate-200'
-            }`}>
-              <button
-                onClick={handleExportJSON}
-                className={`px-2 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                  cadTheme === 'dark' ? 'text-slate-300 hover:text-white hover:bg-slate-700' : 'text-slate-700 hover:text-blue-700 hover:bg-white'
-                }`}
-                title={tc('webbar.saveJsonTip')}
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{tc('webbar.save')}</span>
-              </button>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className={`px-2 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                  cadTheme === 'dark' ? 'text-slate-300 hover:text-white hover:bg-slate-700' : 'text-slate-700 hover:text-blue-700 hover:bg-white'
-                }`}
-                title={tc('webbar.loadJsonTip')}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{tc('webbar.load')}</span>
-              </button>
-              <button
-                onClick={handleExportPNG}
-                className={`px-2 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                  cadTheme === 'dark' ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-700' : 'text-slate-700 hover:text-emerald-700 hover:bg-white'
-                }`}
-                title={tc('webbar.pngTip')}
-              >
-                <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="hidden md:inline">PNG</span>
-              </button>
-              <button
-                onClick={handleExportSVG}
-                className={`px-2 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                  cadTheme === 'dark' ? 'text-slate-300 hover:text-indigo-400 hover:bg-slate-700' : 'text-slate-700 hover:text-indigo-700 hover:bg-white'
-                }`}
-                title={tc('webbar.svgTip')}
-              >
-                <Download className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="hidden md:inline">SVG</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Top Control Bar: Tier 2 - Canvas Tools & Editing Operations (Strict non-jumping stable row) */}
-        <div className={`px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2.5 text-xs transition-colors ${
-          cadTheme === 'dark' ? 'bg-[#090D16] border-slate-800 text-slate-300' : 'bg-slate-50/95 border-slate-200 text-slate-700'
-        }`}>
-          {/* Left: History & Search */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Undo / Redo */}
-            <div className={`flex items-center gap-0.5 p-0.5 rounded-xl border shadow-2xs ${
-              cadTheme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
-            }`}>
-              <button
-                onClick={handleUndo}
-                disabled={historyStack.length === 0}
-                className={`p-1.5 sm:px-2 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors select-none ${
-                  historyStack.length > 0
-                    ? cadTheme === 'dark'
-                      ? 'text-slate-200 hover:text-blue-400 hover:bg-slate-700 cursor-pointer'
-                      : 'text-slate-700 hover:text-blue-700 hover:bg-slate-100 cursor-pointer'
-                    : 'text-slate-400 opacity-40 cursor-not-allowed'
-                }`}
-                title={tc('webbar.undoTip')}
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{tc('webbar.undo')}</span>
-              </button>
-              <button
-                onClick={handleRedo}
-                disabled={redoStack.length === 0}
-                className={`p-1.5 sm:px-2 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors select-none ${
-                  redoStack.length > 0
-                    ? cadTheme === 'dark'
-                      ? 'text-slate-200 hover:text-blue-400 hover:bg-slate-700 cursor-pointer'
-                      : 'text-slate-700 hover:text-blue-700 hover:bg-slate-100 cursor-pointer'
-                    : 'text-slate-400 opacity-40 cursor-not-allowed'
-                }`}
-                title={tc('webbar.redoTip')}
-              >
-                <Redo2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{tc('webbar.redo')}</span>
-              </button>
-            </div>
-
-            {/* Spotlight / Command Palette */}
-            <button
-              onClick={() => setShowCommandPalette(true)}
-              className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-medium flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs border border-slate-700"
-              title={tc('webbar.searchTip')}
-            >
-              <Search className="w-3.5 h-3.5 text-blue-400" />
-              <span>{tc('webbar.search')}</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.2 bg-slate-800 border border-slate-700 rounded text-[10px] font-mono text-slate-300">Ctrl+K</kbd>
-            </button>
-
-            {/* Contention Alert */}
-            {hasConflictError && (
-              <div className="px-2.5 py-1 bg-rose-500/10 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold flex items-center gap-1.5 animate-pulse shadow-2xs">
-                <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                <span>{tc('webbar.shortCircuit')}</span>
-              </div>
-            )}
-
-            {/* Oscillation Alert */}
-            {hasOscillation && (
-              <div
-                className="px-2.5 py-1 bg-rose-500/10 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-bold flex items-center gap-1.5 animate-pulse shadow-2xs"
-                title={tc('webbar.oscillationTip')}
-              >
-                <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                <span>{tc('webbar.oscillation')}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Center/Right: Canvas Display, Routing & Step 5 Theme Toggle */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Snap to Grid */}
-            <button
-              onClick={() => setSnapToGrid(!snapToGrid)}
-              className={`px-2.5 py-1 rounded-xl font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
-                snapToGrid
-                  ? cadTheme === 'dark'
-                    ? 'bg-indigo-950/60 text-indigo-300 border-indigo-800/60'
-                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                  : cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-400 border-slate-700'
-                  : 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200'
-              }`}
-              title={tc('webbar.snapTip')}
-            >
-              <Grid className="w-3.5 h-3.5" />
-              <span>{snapToGrid ? tc('webbar.snapOn') : tc('webbar.snapOff')}</span>
-            </button>
-
-            {/* Step 5: CAD Engineering Theme Toggle (Açık vs Koyu CAD / Neon Hatlar) */}
-            <button
-              onClick={toggleCadTheme}
-              className={`px-2.5 py-1 rounded-xl font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs select-none ${
-                cadTheme === 'dark'
-                  ? 'bg-amber-400/10 text-amber-300 border-amber-400/30 hover:bg-amber-400/20'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-              title={tc('webbar.themeTip')}
-            >
-              {cadTheme === 'dark' ? <Moon className="w-3.5 h-3.5 text-amber-300" /> : <Sun className="w-3.5 h-3.5 text-amber-500" />}
-              <span>{cadTheme === 'dark' ? tc('webbar.darkCad') : tc('webbar.lightCad')}</span>
-            </button>
-
-            {/* Annotation Buttons */}
-            <div className={`flex items-center gap-0.5 p-0.5 rounded-xl border shadow-2xs ${
-              cadTheme === 'dark' ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'
-            }`}>
-              <button
-                onClick={() => handleAddAnnotation('frame')}
-                className={`px-2 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                  cadTheme === 'dark' ? 'text-slate-300 hover:text-blue-400 hover:bg-slate-700' : 'text-slate-700 hover:text-blue-700 hover:bg-blue-50'
-                }`}
-                title={tc('palette.addFrame')}
-              >
-                <Square className="w-3.5 h-3.5 text-blue-500" />
-                <span className="hidden sm:inline">{tc('webbar.frame')}</span>
-              </button>
-              <button
-                onClick={() => handleAddAnnotation('note')}
-                className={`px-2 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-                  cadTheme === 'dark' ? 'text-slate-300 hover:text-amber-400 hover:bg-slate-700' : 'text-slate-700 hover:text-amber-700 hover:bg-amber-50'
-                }`}
-                title={tc('palette.addNote')}
-              >
-                <StickyNote className="w-3.5 h-3.5 text-amber-400" />
-                <span className="hidden sm:inline">{tc('webbar.note')}</span>
-              </button>
-            </div>
-
-            {/* Audio Mute/Unmute */}
-            <button
-              onClick={() => setIsSoundMuted(!isSoundMuted)}
-              className={`p-1.5 sm:px-2.5 sm:py-1 rounded-xl font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
-                isSoundMuted
-                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                  : cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-              data-web-sound
-              title={`${isSoundMuted ? tc('webbar.unmute') : tc('webbar.mute')}\n${tc('menu.soundRateNote', { hz: formatHz(SOUND_MAX_HZ) })}`}
-            >
-              {isSoundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-blue-500" />}
-              <span className="hidden sm:inline">{isSoundMuted ? tc('webbar.muted') : tc('webbar.sound')}</span>
-              {soundRateMutedShown && !isSoundMuted && (
-                <span data-web-sound-rate className={`text-[10px] font-semibold ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}>
-                  {tc('webbar.soundRateMuted', { hz: formatHz(SOUND_MAX_HZ) })}
-                </span>
-              )}
-            </button>
-
-            {/* Reset Canvas / Load Preset */}
-            <button
-              onClick={() => {
-                if (selectedPresetId) handleLoadPreset(selectedPresetId);
-                else handleClearCanvas();
-              }}
-              className={`px-2 py-1 rounded-xl font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-              title={tc('webbar.resetTip')}
-            >
-              <RotateCcw className="w-3 h-3 text-slate-400" />
-              <span className="hidden sm:inline">{tc('webbar.reset')}</span>
-            </button>
-
-            {/* Clear Canvas */}
-            <button
-              onClick={handleClearCanvas}
-              className={`px-2 py-1 rounded-xl font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-rose-950/60 text-slate-300 hover:text-rose-300 border-slate-700 hover:border-rose-800'
-                  : 'bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border-slate-200 hover:border-rose-200'
-              }`}
-              title={tc('webbar.clearTip')}
-            >
-              <span>{tc('webbar.clear')}</span>
-            </button>
-
-            {/* Shortcuts Guide */}
-            <button
-              onClick={() => setShowShortcutsModal(true)}
-              className={`p-1.5 rounded-xl border flex items-center justify-center cursor-pointer transition-colors shadow-2xs ${
-                cadTheme === 'dark'
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-              }`}
-              title={tc('webbar.shortcutsTip')}
-            >
-              <Keyboard className="w-3.5 h-3.5 text-indigo-400" />
-            </button>
-          </div>
-        </div>
+        <WebTopBar view={{ cadTheme, isRunning, clockHz, clockCustomRequest, simSettings, fastFallback, fastOnEngine, clockLagNote, rv32iHaltNote, testbenchText, showWaveform, historyStack, redoStack, hasConflictError, hasOscillation, snapToGrid, isSoundMuted, soundRateMutedShown, selectedPresetId }} actions={{ setIsRunning, handleSingleStep, setClockHz, changeSimSettings, setShowTruthTable, setShowSynthesizer, setShowWaveform, setHdlActiveTab, setShowHdlModal, setShowFsmModal, handleAutoGenerateTestbench, setShowTestbenchModal, handleOpenHexEditor, setShowRv32iProgram, setShowOwnIsa, setShowRv32iDebug, handleOpenStatsModal, setShowSubcircuitModal, setShowDatasheetModal, fileInputRef, handleExportJSON, handleExportPNG, handleExportSVG, handleUndo, handleRedo, setShowCommandPalette, setSnapToGrid, toggleCadTheme, handleAddAnnotation, setIsSoundMuted, handleLoadPreset, handleClearCanvas, setShowShortcutsModal }} />
 
         {/* Component Palette Bar (Add Components) - Fixed Height & Non-Jumping */}
         <PaletteBar cadTheme={cadTheme} activeCategory={activeCategory} setActiveCategory={setActiveCategory} customSubcircuits={customSubcircuits} sheets={sheets} activeSheetId={activeSheetId} handleAddComponent={handleAddComponent} handleAddSubcircuit={handleAddSubcircuit} handleAddSheetAsSubcircuit={handleAddSheetAsSubcircuit} handleDeleteSubcircuit={handleDeleteSubcircuit} setAppearanceEditDefId={setAppearanceEditDefId} onOpenPackager={() => setShowSubcircuitModal(true)} />
@@ -8215,687 +7532,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               />
 
             {/* Render Annotations: Grouping Frames & Sticky Notes */}
-            {annotations.map((ann) => {
-              const isSelected = selectedAnnotationId === ann.id;
-              const isFrame = ann.type === 'frame';
-
-              const colors = annotationColors(ann.color);
-
-              return (
-                <g
-                  key={ann.id}
-                  onMouseDown={(e) => handleAnnotationMouseDown(e, ann, 'move')}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedAnnotationId(ann.id);
-                    setSelectedCompIds([]);
-                    setSelectedWireIds([]);
-                  }}
-                  className="cursor-move group"
-                >
-                  {isFrame ? (
-                    <>
-                      {/* Bounding Box Frame */}
-                      <rect
-                        x={ann.x}
-                        y={ann.y}
-                        width={ann.width}
-                        height={ann.height}
-                        rx={14}
-                        fill={colors.bg}
-                        fillOpacity={0.4}
-                        stroke={colors.border}
-                        strokeWidth={isSelected ? 2.5 : 1.5}
-                        strokeDasharray={isSelected ? undefined : '6,4'}
-                      />
-                      {/* Header Badge */}
-                      <rect
-                        x={ann.x}
-                        y={ann.y}
-                        width={Math.max(120, ann.title.length * 8 + 36)}
-                        height={26}
-                        rx={8}
-                        fill={colors.header}
-                      />
-                      <text
-                        x={ann.x + 12}
-                        y={ann.y + 17}
-                        fill="#ffffff"
-                        fontSize={11}
-                        fontWeight="bold"
-                        fontFamily="sans-serif"
-                        className="select-none"
-                        onDoubleClick={(e) => startAnnotationEdit(e, ann, 'title')}
-                      >
-                        {ann.title}
-                      </text>
-                    </>
-                  ) : (
-                    <>
-                      {/* Sticky Note Card */}
-                      <rect
-                        x={ann.x}
-                        y={ann.y}
-                        width={ann.width}
-                        height={ann.height}
-                        rx={10}
-                        fill={colors.bg}
-                        stroke={colors.border}
-                        strokeWidth={isSelected ? 2 : 1}
-                        filter="drop-shadow(0 4px 6px rgba(0,0,0,0.06))"
-                      />
-                      <rect
-                        x={ann.x}
-                        y={ann.y}
-                        width={ann.width}
-                        height={22}
-                        rx={10}
-                        fill={colors.header}
-                      />
-                      <text
-                        x={ann.x + 10}
-                        y={ann.y + 15}
-                        fill="#ffffff"
-                        fontSize={10.5}
-                        fontWeight="bold"
-                        fontFamily="sans-serif"
-                        className="select-none"
-                        onDoubleClick={(e) => startAnnotationEdit(e, ann, 'title')}
-                      >
-                        📌 {ann.title}
-                      </text>
-                      {/* Body: wrapped multi-line text; double-click to edit */}
-                      <foreignObject x={ann.x + 8} y={ann.y + 28} width={Math.max(0, ann.width - 16)} height={Math.max(0, ann.height - 34)}>
-                        {editingAnnotation?.id === ann.id && editingAnnotation.field === 'text' ? (
-                          <textarea
-                            autoFocus
-                            value={editingAnnotation.draft}
-                            onChange={(e) => setEditingAnnotation({ ...editingAnnotation, draft: e.target.value })}
-                            onBlur={commitAnnotationEdit}
-                            onKeyDown={handleAnnotationEditKey}
-                            onMouseDown={(e) => e.stopPropagation()}
-                            onClick={(e) => e.stopPropagation()}
-                            placeholder={tc('overlay.notePlaceholder')}
-                            style={{ width: '100%', height: '100%', resize: 'none', fontSize: 11, fontFamily: 'sans-serif', color: colors.text, background: '#ffffff', border: `1px solid ${colors.border}`, borderRadius: 6, padding: 4, outline: 'none', boxSizing: 'border-box' }}
-                          />
-                        ) : (
-                          <div
-                            onDoubleClick={(e) => startAnnotationEdit(e, ann, 'text')}
-                            className="select-none"
-                            style={{ width: '100%', height: '100%', overflow: 'hidden', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11, lineHeight: 1.35, fontFamily: 'sans-serif', color: ann.text ? colors.text : '#94a3b8', fontStyle: ann.text ? 'normal' : 'italic' }}
-                          >
-                            {ann.text || tc('overlay.noteEmpty')}
-                          </div>
-                        )}
-                      </foreignObject>
-                    </>
-                  )}
-
-                  {editingAnnotation?.id === ann.id && editingAnnotation.field === 'title' && (
-                    <foreignObject x={ann.x + 4} y={ann.y + 2} width={Math.max(80, ann.width - 36)} height={22}>
-                      <input
-                        autoFocus
-                        value={editingAnnotation.draft}
-                        onChange={(e) => setEditingAnnotation({ ...editingAnnotation, draft: e.target.value })}
-                        onBlur={commitAnnotationEdit}
-                        onKeyDown={handleAnnotationEditKey}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => e.stopPropagation()}
-                        style={{ width: '100%', height: '100%', fontSize: 11, fontWeight: 'bold', fontFamily: 'sans-serif', color: colors.text, background: '#ffffff', border: `1px solid ${colors.border}`, borderRadius: 6, padding: '0 6px', outline: 'none', boxSizing: 'border-box' }}
-                      />
-                    </foreignObject>
-                  )}
-                </g>
-              );
-            })}
+            <AnnotationLayer annotations={annotations} selectedAnnotationId={selectedAnnotationId} setSelectedAnnotationId={setSelectedAnnotationId} setSelectedCompIds={setSelectedCompIds} setSelectedWireIds={setSelectedWireIds} editingAnnotation={editingAnnotation} setEditingAnnotation={setEditingAnnotation} startAnnotationEdit={startAnnotationEdit} commitAnnotationEdit={commitAnnotationEdit} handleAnnotationEditKey={handleAnnotationEditKey} handleAnnotationMouseDown={handleAnnotationMouseDown} />
 
             {/* Render Wires: their strokes go to the wire layer (wireCanvas.tsx) unless the picture export asks for SVG */}
-            {(() => {
-            const wireStrokes: WireToDraw[] = [];
-            const dark = cadTheme === 'dark';
-            const wireDrawCache = wireDrawCacheRef.current;
-            const wireGeoCache = wireGeoCacheRef.current;
-            if (wireDrawCache.size > wires.length || wireGeoCache.size > wires.length) {
-              const ids = new Set(wires.map((w) => w.id));
-              for (const id of wireDrawCache.keys()) if (!ids.has(id)) wireDrawCache.delete(id);
-              for (const id of wireGeoCache.keys()) if (!ids.has(id)) wireGeoCache.delete(id);
-            }
-            const wireEls = wires.map((wire) => {
-              const fromPin = findPinById(wire.fromPinId);
-              const toPin = findPinById(wire.toPinId);
-              if (!fromPin && !wire.branchPoint && !wire.startPoint) return null;
-              if (!toPin && !wire.endPoint) return null;
-
-              // Wire colours (wireLook): only 1-bit wires show 0/1/x levels; the tooltip below tells the value
-              const wireWidth = wire.width ?? 1;
-              const isMulti = wireWidth > 1;
-              const isWidthErr = !!wire.widthError;
-              const isHigh = !isMulti && !isWidthErr && wire.value === 1;
-              const isError = !isWidthErr && (wire.hasConflict || wire.value === 'E');
-              const isSelected = selectedWireIds.includes(wire.id);
-
-              // The wire's shape, kept while what it is made of stays the same (a running clock changes values only)
-              const fx = fromPin?.x, fy = fromPin?.y, tx = toPin?.x, ty = toPin?.y;
-              let geo = wireGeoCache.get(wire.id);
-              if (
-                !geo ||
-                geo.startPoint !== wire.startPoint || geo.branchPoint !== wire.branchPoint || geo.endPoint !== wire.endPoint ||
-                geo.waypoints !== wire.waypoints || geo.elbowX !== wire.elbowX ||
-                geo.fx !== fx || geo.fy !== fy || geo.tx !== tx || geo.ty !== ty
-              ) {
-                const startPt = getWireStartPt(wire);
-                const endPt = getWireEndPt(wire, startPt);
-                const segs = getWireOrthogonalSegments(wire, startPt, endPt);
-                let pathD = segmentsToSvgPath(segs);
-                if (
-                  fromPin &&
-                  snapTo10(fromPin.x) === startPt.x &&
-                  snapTo10(fromPin.y) === startPt.y &&
-                  (fromPin.x !== startPt.x || fromPin.y !== startPt.y)
-                ) {
-                  pathD = `M ${fromPin.x},${fromPin.y} L ${startPt.x},${startPt.y} ${pathD}`;
-                }
-                if (
-                  toPin &&
-                  snapTo10(toPin.x) === endPt.x &&
-                  snapTo10(toPin.y) === endPt.y &&
-                  (toPin.x !== endPt.x || toPin.y !== endPt.y)
-                ) {
-                  pathD = `${pathD} L ${toPin.x},${toPin.y}`;
-                }
-                geo = {
-                  startPoint: wire.startPoint, branchPoint: wire.branchPoint, endPoint: wire.endPoint,
-                  waypoints: wire.waypoints, elbowX: wire.elbowX, fx, fy, tx, ty, startPt, endPt, pathD,
-                };
-                wireGeoCache.set(wire.id, geo);
-              }
-              const { startPt, endPt, pathD } = geo;
-
-              const defaultMidX = snapTo10((startPt.x + endPt.x) / 2);
-              const effectiveMidX = wire.elbowX !== undefined ? snapTo10(wire.elbowX) : defaultMidX;
-              const midX = effectiveMidX;
-              const midY = snapTo10((startPt.y + endPt.y) / 2);
-              const look = wireLook(wire, isSelected, dark);
-              if (!wiresAsSvg) wireStrokes.push({ d: pathD, look });
-              // The wire's SVG (hit path, error labels) is kept while what it shows stays the same: its look is on
-              // the wire layer, so a running clock that only changes values leaves it alone. Selected, hovered, while
-              // wiring or for the picture export it is drawn anew (handles, tooltip, values, look paths)
-              // (its shape is the geo object; the rest is compared field by field, no key string is built a frame)
-              const keepable = !(wiresAsSvg || isSelected || hoveredWireId === wire.id || wiringFrom);
-              const widthsShown = isWidthErr ? (wire.widthList ?? []).join('/') : '';
-              const conflict = !!wire.hasConflict;
-              const labelled = errorLabelWireIds.has(wire.id);
-              const keptWire = keepable ? wireDrawCache.get(wire.id) : undefined;
-              if (
-                keptWire &&
-                keptWire.geo === geo &&
-                keptWire.fromCompId === wire.fromCompId &&
-                keptWire.fromPinId === wire.fromPinId &&
-                keptWire.widths === widthsShown &&
-                keptWire.conflict === conflict &&
-                keptWire.labelled === labelled &&
-                keptWire.language === i18n.language
-              )
-                return keptWire.el;
-              const isStraightHoriz = startPt.y === endPt.y && (!wire.waypoints || wire.waypoints.length === 0);
-              const isStraightVert = startPt.x === endPt.x && (!wire.waypoints || wire.waypoints.length === 0);
-
-              const wireEl = (
-                <g
-                  key={wire.id}
-                  onMouseEnter={() => setHoveredWireId(wire.id)}
-                  onMouseLeave={() => setHoveredWireId(null)}
-                  onMouseDown={(e) => {
-                    if (e.button !== 0) return;
-                    e.stopPropagation();
-
-                    const latest = wireLatest.current;
-                    const clickCoords = latest.getCanvasCoords(e);
-                    const tap = getClosestPointOnOrthogonalWire(startPt, endPt, clickCoords, effectiveMidX, wire.waypoints);
-
-                    // If user is already drawing a wire and clicks on this wire, finish the wire here!
-                    if (latest.wiringFrom) {
-                      latest.finishWireAtPoint(tap);
-                      return;
-                    }
-
-                    // Wiring tool behaviour:
-                    // Pressing and dragging from ANY point on ANY wire (interior or endpoint, selected or unselected)
-                    // starts drawing a new wire (or shortening if dragged inward from an endpoint).
-                    // If the user releases without dragging, handleCanvasMouseUp selects this wire!
-                    wiringStartTimeRef.current = Date.now();
-                    setWiringFrom({
-                      compId: wire.fromCompId,
-                      pinId: wire.fromPinId,
-                      pinType: 'output',
-                      x: tap.x,
-                      y: tap.y,
-                      direction: DIR_NONE,
-                      hasDragged: false,
-                      clickedWireId: wire.id,
-                      branchPoint: tap,
-                      sourceWireId: wire.id,
-                    });
-                  }}
-                  onMouseUp={(e) => {
-                    const { wiringFrom, getCanvasCoords, finishWireAtPoint } = wireLatest.current;
-                    if (wiringFrom) {
-                      e.stopPropagation();
-                      const upCoords = getCanvasCoords(e);
-                      const tap = getClosestPointOnOrthogonalWire(startPt, endPt, upCoords, effectiveMidX, wire.waypoints);
-                      const wStart = snapPt10({ x: wiringFrom.x, y: wiringFrom.y });
-                      if (wStart.x !== tap.x || wStart.y !== tap.y || wiringFrom.hasDragged) {
-                        finishWireAtPoint(tap);
-                      } else if (wiringFrom.clickedWireId) {
-                        const wId = wiringFrom.clickedWireId;
-                        if (e.shiftKey) {
-                          setSelectedWireIds((prev) =>
-                            prev.includes(wId) ? prev.filter((id) => id !== wId) : [...prev, wId]
-                          );
-                        } else {
-                          setSelectedWireIds([wId]);
-                          setSelectedCompIds([]);
-                        }
-                        setWiringFrom(null);
-                      }
-                    }
-                  }}
-                  className="cursor-crosshair group"
-                >
-                  {/* Thick hover/click hitbox along the wire */}
-                  <path
-                    d={pathD}
-                    fill="none"
-                    stroke="rgba(0,0,0,0.001)"
-                    strokeWidth={18}
-                    strokeLinecap="round"
-                    pointerEvents="stroke"
-                  />
-                  {/* Halo, glow and visible stroke: on the wire layer, as SVG for the picture export */}
-                  {wiresAsSvg && <WireLookPaths d={pathD} look={look} />}
-
-                  {/* Width mismatch label ("Incompatible widths"), once per wire group */}
-                  {isWidthErr && errorLabelWireIds.has(wire.id) && (() => {
-                    const label = tc('overlay.widthMismatch', { widths: (wire.widthList ?? []).join(' / ') });
-                    const w = label.length * 5.6 + 16;
-                    return (
-                      <g transform={`translate(${midX}, ${midY})`} className="pointer-events-none select-none">
-                        <rect
-                          x={-w / 2}
-                          y={-10}
-                          width={w}
-                          height={20}
-                          rx={6}
-                          fill="#ff7b00"
-                          stroke="#ffffff"
-                          strokeWidth={1.5}
-                          filter="drop-shadow(0 2px 4px rgba(0,0,0,0.35))"
-                        />
-                        <text x={0} y={3.5} textAnchor="middle" fill="#ffffff" fontSize={9.5} fontWeight="bold" fontFamily="monospace">
-                          {label}
-                        </text>
-                      </g>
-                    );
-                  })()}
-
-                  {/* Contention Warning Badge */}
-                  {wire.hasConflict && errorLabelWireIds.has(wire.id) && (
-                    <g transform={`translate(${midX}, ${midY})`} className="pointer-events-none">
-                      <rect
-                        x={-46}
-                        y={-12}
-                        width={92}
-                        height={24}
-                        rx={6}
-                        fill="#dc2626"
-                        stroke="#ffffff"
-                        strokeWidth={1.5}
-                        filter="drop-shadow(0 2px 4px rgba(0,0,0,0.35))"
-                      />
-                      <text
-                        x={0}
-                        y={4}
-                        fill="#ffffff"
-                        fontSize={9.5}
-                        fontWeight="bold"
-                        textAnchor="middle"
-                        className="select-none font-mono"
-                      >
-                        {tc('overlay.conflict')}
-                      </text>
-                    </g>
-                  )}
-
-                  {/* Hover snap dot: subtle 4px preview showing the exact 10px grid point on the wire */}
-                  {hoveredWireId === wire.id && !draggingWireJoint && (() => {
-                    const tap = getClosestPointOnOrthogonalWire(startPt, endPt, mousePos, effectiveMidX, wire.waypoints);
-                    return (
-                      <circle
-                        cx={tap.x}
-                        cy={tap.y}
-                        r={4}
-                        fill="#3b82f6"
-                        stroke="#ffffff"
-                        strokeWidth={1.5}
-                        className="pointer-events-none"
-                      />
-                    );
-                  })()}
-
-                  {/* Selected Wire Handles: Endpoint squares + Orthogonal segment drag handle */}
-                  {isSelected && !wiringFrom && (
-                    <g>
-                      <rect
-                        x={startPt.x - 4}
-                        y={startPt.y - 4}
-                        width={8}
-                        height={8}
-                        fill="#ffffff"
-                        stroke="#2563eb"
-                        strokeWidth={2}
-                        className="pointer-events-none"
-                      />
-                      <rect
-                        x={endPt.x - 4}
-                        y={endPt.y - 4}
-                        width={8}
-                        height={8}
-                        fill="#ffffff"
-                        stroke="#2563eb"
-                        strokeWidth={2}
-                        className="pointer-events-none"
-                      />
-                      {/* Midpoint handle to slide segment orthogonally */}
-                      <g
-                        transform={`translate(${midX}, ${midY})`}
-                        className={isStraightHoriz ? 'cursor-ns-resize' : isStraightVert ? 'cursor-ew-resize' : 'cursor-move'}
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
-                          e.preventDefault();
-                          segmentDragStartRef.current = { components, wires, didMove: false };
-                          draggingWireJointRef.current = { wireId: wire.id, type: 'segment' };
-                          setDraggingWireJoint({ wireId: wire.id, type: 'segment' });
-                        }}
-                      >
-                        <circle cx={0} cy={0} r={12} fill="transparent" />
-                        <circle
-                          cx={0}
-                          cy={0}
-                          r={5.5}
-                          fill="#2563eb"
-                          stroke="#ffffff"
-                          strokeWidth={1.8}
-                        />
-                        <title>{tc('overlay.moveSegment')}</title>
-                      </g>
-                    </g>
-                  )}
-
-                  {/* Selected Wire: Compact Floating Action Pill (Delete) */}
-                  {isSelected && selectedWireIds.length === 1 && !wiringFrom && !draggingWireJoint && !draggingWireJointRef.current && (
-                    <g
-                      transform={`translate(${midX}, ${midY < 55 ? midY + 28 : midY - 28})`}
-                      className="select-none"
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                      }}
-                      onMouseUp={(e) => {
-                        e.stopPropagation();
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                      }}
-                    >
-                      <rect
-                        x={-15}
-                        y={-13}
-                        width={30}
-                        height={26}
-                        rx={13}
-                        fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'}
-                        stroke={cadTheme === 'dark' ? '#334155' : '#cbd5e1'}
-                        strokeWidth={1.5}
-                        filter="drop-shadow(0 4px 8px rgba(0,0,0,0.25))"
-                      />
-                      {/* Delete Wire Segment */}
-                      <g
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
-                          e.preventDefault();
-                        }}
-                        onMouseUp={(e) => {
-                          e.stopPropagation();
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteSelected();
-                        }}
-                        className="cursor-pointer group/del"
-                      >
-                        <circle cx={0} cy={0} r={9} fill="#ef4444" className="group-hover/del:opacity-80 transition-opacity" />
-                        <path d="M -3,-3 L 3,3 M 3,-3 L -3,3" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" />
-                        <title>{tc('overlay.deleteSegment')}</title>
-                      </g>
-                    </g>
-                  )}
-
-                  {/* Floating Live Signal Tooltip on Hover */}
-                  {hoveredWireId === wire.id && !isSelected && !wire.hasConflict && !isWidthErr && (() => {
-                    let tip: string;
-                    if (isMulti && wire.bits) {
-                      const n = bitsToNumber(wire.bits);
-                      tip = `${wireWidth} bit · ${bitsToString(wire.bits)}`;
-                      if (n !== undefined) tip += ` = 0x${n.toString(16).toUpperCase().padStart(Math.ceil(wireWidth / 4), '0')}`;
-                    } else {
-                      const v = wire.value;
-                      tip = `1 bit · ${v === 1 ? '1 (HIGH)' : v === 0 ? '0 (LOW)' : v === 'E' ? tc('overlay.bitError') : tc('overlay.bitUndefined')}`;
-                    }
-                    const w = tip.length * 4.9 + 30;
-                    return (
-                      <g transform={`translate(${midX}, ${midY - 16})`} className="pointer-events-none select-none">
-                        <rect
-                          x={-w / 2}
-                          y={-10}
-                          width={w}
-                          height={20}
-                          rx={5}
-                          fill="#0f172a"
-                          stroke="#334155"
-                          strokeWidth={1}
-                          filter="drop-shadow(0 2px 4px rgba(0,0,0,0.35))"
-                        />
-                        <circle cx={-w / 2 + 10} cy={0} r={3} fill={isError ? '#ef4444' : isHigh ? '#22c55e' : '#94a3b8'} />
-                        <text x={6} y={3.5} textAnchor="middle" fill="#ffffff" fontSize={8} fontWeight="bold" fontFamily="monospace">
-                          {tip}
-                        </text>
-                      </g>
-                    );
-                  })()}
-                </g>
-              );
-              if (keepable)
-                wireDrawCache.set(wire.id, {
-                  geo, fromCompId: wire.fromCompId, fromPinId: wire.fromPinId, widths: widthsShown, conflict, labelled,
-                  language: i18n.language, el: wireEl,
-                });
-              return wireEl;
-            });
-            return (
-              <>
-                {!wiresAsSvg && <WireCanvas wires={wireStrokes} junctions={circuitJunctions} dark={dark} pan={panOffset} zoom={zoom} />}
-                {wireEls}
-                {/* Dynamic solder dots (strictly rendered at locations with >= 3 wire endpoints) */}
-                {wiresAsSvg &&
-                  circuitJunctions.map((j, idx) => {
-                    const jl = junctionLook(j, dark);
-                    return (
-                      <g key={`dynamic_junc_${j.x}_${j.y}_${idx}`} className="pointer-events-none">
-                        <circle cx={j.x} cy={j.y} r={jl.r} fill={jl.fill} stroke={jl.ring} strokeWidth={1.5} />
-                      </g>
-                    );
-                  })}
-              </>
-            );
-            })()}
+            <WireLayer cadTheme={cadTheme} components={components} wires={wires} wiresAsSvg={wiresAsSvg} wiringFrom={wiringFrom} setWiringFrom={setWiringFrom} wiringStartTimeRef={wiringStartTimeRef} wireLatest={wireLatest} draggingWireJoint={draggingWireJoint} setDraggingWireJoint={setDraggingWireJoint} draggingWireJointRef={draggingWireJointRef} segmentDragStartRef={segmentDragStartRef} wireDrawCacheRef={wireDrawCacheRef} wireGeoCacheRef={wireGeoCacheRef} hoveredWireId={hoveredWireId} setHoveredWireId={setHoveredWireId} selectedWireIds={selectedWireIds} setSelectedWireIds={setSelectedWireIds} setSelectedCompIds={setSelectedCompIds} mousePos={mousePos} panOffset={panOffset} zoom={zoom} circuitJunctions={circuitJunctions} errorLabelWireIds={errorLabelWireIds} findPinById={findPinById} getWireStartPt={getWireStartPt} getWireEndPt={getWireEndPt} getClosestPointOnOrthogonalWire={getClosestPointOnOrthogonalWire} handleDeleteSelected={handleDeleteSelected} />
 
             {/* Dynamic active wire being drawn (direction-locked L-bend preview) */}
-            {wiringFrom && (() => {
-              const p0 = snapPt10({ x: wiringFrom.x, y: wiringFrom.y });
-              const p1 = snapPt10(mousePos);
-              if (p0.x === p1.x && p0.y === p1.y) return null;
-
-              const dir = computeWireDirection(p0, p1, wiringFrom.direction || DIR_NONE);
-              const segs = getWiringToolSegments(p0, p1, dir, components, wires);
-              if (segs.length === 0) return null;
-
-              let previewPath = `M ${segs[0].e0.x},${segs[0].e0.y}`;
-              for (const seg of segs) {
-                previewPath += ` L ${seg.e1.x},${seg.e1.y}`;
-              }
-
-              return (
-                <g className="pointer-events-none">
-                  {/* Glow Underlay */}
-                  <path
-                    d={previewPath}
-                    fill="none"
-                    stroke={cadTheme === 'dark' ? '#0284c7' : '#93c5fd'}
-                    strokeWidth={6}
-                    strokeOpacity={0.4}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  {/* Main Active Cable */}
-                  <path
-                    d={previewPath}
-                    fill="none"
-                    stroke={cadTheme === 'dark' ? '#38bdf8' : '#2563eb'}
-                    strokeWidth={3}
-                    strokeDasharray="6,4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  {/* Start & End Snap Dots */}
-                  <circle
-                    cx={p0.x}
-                    cy={p0.y}
-                    r={4}
-                    fill={cadTheme === 'dark' ? '#38bdf8' : '#2563eb'}
-                  />
-                  <circle
-                    cx={p1.x}
-                    cy={p1.y}
-                    r={5}
-                    fill="none"
-                    stroke={cadTheme === 'dark' ? '#38bdf8' : '#2563eb'}
-                    strokeWidth={2}
-                  />
-                </g>
-              );
-            })()}
+            <WiringPreview cadTheme={cadTheme} components={components} wires={wires} wiringFrom={wiringFrom} mousePos={mousePos} />
 
             {/* Render Components */}
-            {components.map((comp) => {
-              const isSelected = selectedCompIds.includes(comp.id);
-              // A part's drawing is kept while the part object and what else it shows stay the same: a running clock
-              // hands React the unchanged parts as they were, and drawing every part each frame cost most of the frame
-              const drawKey = partDrawKeyOf(comp, isSelected);
-              const kept = drawKey === null ? undefined : partDrawCacheRef.current.get(comp.id);
-              if (kept && kept.key === drawKey) {
-                // Off view the part keeps its last drawing, hidden (partCulling.ts): where the part is and where that
-                // drawing sits (a part moved, or one of another sheet with the same id) are both off view; the
-                // picture export draws everything
-                if (!wiresAsSvg && partOffView(comp, partView) && partOffView(kept.comp, partView))
-                  return (kept.hidden ??= hideDrawing(kept.el));
-                if (kept.comp === comp) return kept.el;
-              }
-              const el = renderPart(comp, isSelected);
-              if (drawKey !== null) partDrawCacheRef.current.set(comp.id, { comp, key: drawKey, el });
-              return el;
-            })}
-            {(() => {
-              const cache = partDrawCacheRef.current;
-              if (cache.size > components.length) {
-                const ids = new Set(components.map((c) => c.id));
-                for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
-              }
-              const pins = pinDrawCacheRef.current;
-              if (pins.size > 64) {
-                let count = 0;
-                for (const c of components) count += c.inputs.length + c.outputs.length;
-                if (pins.size > 2 * count + 64) {
-                  const ids = new Set<string>();
-                  for (const c of components) for (const p of [...c.inputs, ...c.outputs]) ids.add(`${c.id}\u0000${p.id}`);
-                  for (const id of pins.keys()) if (!ids.has(id)) pins.delete(id);
-                }
-              }
-              return null;
-            })()}
+            <PartLayer components={components} selectedCompIds={selectedCompIds} wiresAsSvg={wiresAsSvg} partView={partView} partDrawKeyOf={partDrawKeyOf} partDrawCacheRef={partDrawCacheRef} pinDrawCacheRef={pinDrawCacheRef} renderPart={renderPart} />
 
             {/* Annotation controls (delete bubble, colour swatches, resize handle): drawn above the wires and the parts,
                 so a note or a frame that lies under a part can still be deleted, recoloured and resized */}
-            {annotations.map((ann) => {
-              const isSelected = selectedAnnotationId === ann.id;
-              const colors = annotationColors(ann.color);
-              return (
-                <g key={ann.id} data-annotation-controls={ann.id}>
-                  {isSelected && (
-                    <g data-export-skip="">
-                      {/* Resize handle (bottom-right corner) */}
-                      <rect
-                        x={ann.x + ann.width - 10}
-                        y={ann.y + ann.height - 10}
-                        width={12}
-                        height={12}
-                        rx={3}
-                        fill="#ffffff"
-                        stroke={colors.border}
-                        strokeWidth={1.5}
-                        style={{ cursor: 'nwse-resize' }}
-                        onMouseDown={(e) => handleAnnotationMouseDown(e, ann, 'resize')}
-                      />
-                      {/* Colour swatches above the box */}
-                      {(['blue', 'emerald', 'amber', 'purple', 'rose', 'slate'] as const).map((c, i) => (
-                        <circle
-                          key={c}
-                          cx={ann.x + 8 + i * 18}
-                          cy={ann.y - 12}
-                          r={6.5}
-                          fill={{ blue: '#3b82f6', emerald: '#10b981', amber: '#f59e0b', purple: '#a855f7', rose: '#f43f5e', slate: '#64748b' }[c]}
-                          stroke={ann.color === c ? '#0f172a' : '#ffffff'}
-                          strokeWidth={ann.color === c ? 2 : 1.5}
-                          style={{ cursor: 'pointer' }}
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAnnotationColor(ann.id, c);
-                          }}
-                        >
-                          <title>{tc('overlay.color')}</title>
-                        </circle>
-                      ))}
-                    </g>
-                  )}
-
-                  {/* Delete Bubble: Always visible for easy one-click removal */}
-                  <g
-                    data-export-skip=""
-                    transform={`translate(${ann.x + ann.width - 14}, ${ann.y + 13})`}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteAnnotation(ann.id);
-                    }}
-                    className="cursor-pointer hover:scale-110 transition-transform"
-                    data-annotation-delete={ann.id}
-                  >
-                    <circle cx={0} cy={0} r={11} fill="#ef4444" stroke="#ffffff" strokeWidth={1.5} />
-                    <path d="M -3.5,-3.5 L 3.5,3.5 M 3.5,-3.5 L -3.5,3.5" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" />
-                  </g>
-                </g>
-              );
-            })}
+            <AnnotationControls annotations={annotations} selectedAnnotationId={selectedAnnotationId} handleDeleteAnnotation={handleDeleteAnnotation} setAnnotationColor={setAnnotationColor} handleAnnotationMouseDown={handleAnnotationMouseDown} />
 
             {/* Box Selection Marquee */}
             {selectionBox && (
@@ -8940,94 +7590,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           )}
 
           {/* Floating Component Properties Inspector Bar (Özellikler Paneli) */}
-          {selectedCompIds.length === 1 && (() => {
-            const selectedComp = components.find((c) => c.id === selectedCompIds[0]);
-            if (!selectedComp) return null;
-            const meta = COMPONENT_CATALOG[selectedComp.type];
-
-            return (
-              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 bg-slate-900/90 hover:bg-slate-900 text-white px-4 py-2 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700/80 flex items-center gap-3 text-xs animate-in fade-in slide-in-from-top-3 duration-150">
-                {/* Component Name & Type Pill */}
-                <div className="flex items-center gap-2 pr-2 border-r border-slate-700">
-                  <span className="w-2 h-2 rounded-full bg-blue-400" />
-                  <span className="font-extrabold text-slate-100 max-w-[140px] truncate">
-                    {selectedComp.label || meta.name}
-                  </span>
-                </div>
-
-                {/* Actions: Rename, Rotate, Duplicate, Delete */}
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={selectedComp.type === 'image' ? () => openImagePicker([selectedComp.id]) : handleOpenRename}
-                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer transition-colors"
-                    title={selectedComp.type === 'image' ? tc('pill.pickImage') : tc('pill.rename')}
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={handleRotateSelected}
-                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer transition-colors"
-                    title={tc('pill.rotate')}
-                  >
-                    <RotateCw className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={handleDuplicateSelected}
-                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white cursor-pointer transition-colors"
-                    title={tc('pill.duplicate')}
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={handleDeleteSelected}
-                    className="p-1.5 rounded-lg hover:bg-rose-950/60 text-rose-400 hover:text-rose-200 cursor-pointer transition-colors"
-                    title={tc('pill.delete')}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
+          <SelectionBar components={components} selectedCompIds={selectedCompIds} handleOpenRename={handleOpenRename} openImagePicker={openImagePicker} handleRotateSelected={handleRotateSelected} handleDuplicateSelected={handleDuplicateSelected} handleDeleteSelected={handleDeleteSelected} />
 
           {/* Multi-Selection Group Action Bar */}
-          {selectedCompIds.length > 1 && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 text-white px-4 py-2 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700/80 flex items-center gap-3 text-xs animate-in fade-in slide-in-from-top-3 duration-150">
-              <div className="flex items-center gap-2 pr-3 border-r border-slate-700">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                <span className="font-extrabold text-slate-100">{tc('pill.selectedParts', { parts: selectedCompIds.length })}</span>
-                {selectedWireIds.length > 0 && (
-                  <span className="text-slate-400 text-[11px]">{tc('pill.selectedWires', { wires: selectedWireIds.length })}</span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={handleRotateSelected}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer transition-colors text-xs font-semibold"
-                  title={tc('pill.rotateAll')}
-                >
-                  <RotateCw className="w-3.5 h-3.5 text-blue-400" />
-                  <span>{tc('pill.rotateShort')}</span>
-                </button>
-                <button
-                  onClick={handleDuplicateSelected}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer transition-colors text-xs font-semibold"
-                  title={tc('pill.duplicateAll')}
-                >
-                  <Copy className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{tc('pill.duplicateShort')}</span>
-                </button>
-                <button
-                  onClick={handleDeleteSelected}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white cursor-pointer transition-colors text-xs font-semibold shadow-xs"
-                  title={tc('pill.deleteAll')}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{tc('pill.deleteAllShort')}</span>
-                </button>
-              </div>
-            </div>
-          )}
+          <MultiSelectionBar selectedCompIds={selectedCompIds} selectedWireIds={selectedWireIds} handleRotateSelected={handleRotateSelected} handleDuplicateSelected={handleDuplicateSelected} handleDeleteSelected={handleDeleteSelected} />
 
           {/* Attribute panel (attribute table): the selected part, or every selected part of one type */}
           <AttrPanel attrPanelCollapsed={attrPanelCollapsed} setAttrPanelCollapsed={setAttrPanelCollapsed} components={components} selectedCompIds={selectedCompIds} clockHz={clockHz} cadTheme={cadTheme} desktopMode={desktopMode} timing={simSettings.timing} customSubcircuits={customSubcircuits} handleApplyAttribute={handleApplyAttribute} applyAttrRef={applyAttrRef} showToast={showToast} handleSetLabel={handleSetLabel} handleSetDelay={handleSetDelay} handleOpenHexEditor={handleOpenHexEditor} openImagePicker={openImagePicker} runImageTool={runImageTool} applySubcircuitAppearance={applySubcircuitAppearance} setAppearanceEditDefId={setAppearanceEditDefId} setPartDialogCompId={setPartDialogCompId} setGatesRequest={setGatesRequest} openTerminalWindow={openTerminalWindow} />
@@ -9054,41 +7620,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </button>
 
           {/* Floating Live Boolean Algebraic Expression HUD (Non-Jumping) */}
-          {Object.keys(hudExpressions).length > 0 && (
-            <div className={`absolute bottom-16 right-4 z-20 px-3.5 py-2 rounded-2xl shadow-xl backdrop-blur-md border flex items-center gap-2.5 text-xs animate-in fade-in select-none ${
-              cadTheme === 'dark'
-                ? 'bg-slate-900/95 border-slate-700 text-slate-200'
-                : 'bg-white/95 border-indigo-200 text-indigo-950'
-            }`}>
-              <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider text-indigo-500">
-                <Cpu className="w-3.5 h-3.5 text-indigo-500" />
-                <span className="hidden sm:inline">{tc('controls.formula')}</span>
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto max-w-[360px]">
-                {Object.entries(hudExpressions).map(([name, expr]) => (
-                  <div
-                    key={name}
-                    className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 px-2 py-0.5 rounded-lg border font-mono text-[11px] ${
-                      cadTheme === 'dark'
-                        ? 'bg-slate-800 border-slate-700 text-cyan-300'
-                        : 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                    }`}
-                  >
-                    <span className="font-extrabold">{name}</span>
-                    <span className="opacity-50">=</span>
-                    <span className="font-black">{expr}</span>
-                  </div>
-                ))}
-              </div>
-              <button
-                onClick={() => setShowTruthTable(true)}
-                className="text-[11px] font-semibold text-indigo-500 hover:text-indigo-400 hover:underline cursor-pointer ml-1"
-                title={tc('controls.tableTip')}
-              >
-                {tc('controls.table')}
-              </button>
-            </div>
-          )}
+          <ExpressionHud cadTheme={cadTheme} hudExpressions={hudExpressions} setShowTruthTable={setShowTruthTable} />
 
                     
 
@@ -9107,87 +7639,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </button>
 
           {/* Floating Zoom & Pan Navigation Controls */}
-          <div className={`absolute bottom-4 right-4 backdrop-blur-md px-2 py-1.5 rounded-2xl border text-xs shadow-md flex items-center gap-1.5 select-none transition-colors ${
-            cadTheme === 'dark' ? 'bg-slate-900/95 border-slate-800 text-slate-300' : 'bg-white/95 border-slate-200 text-slate-700'
-          }`}>
-            {/* Tool Mode: Selection (Arrow) vs Hand / Pan Tool (Hand) */}
-            <div className={`flex items-center gap-0.5 p-0.5 rounded-xl border ${
-              cadTheme === 'dark' ? 'bg-slate-800/80 border-slate-700' : 'bg-slate-100 border-slate-200'
-            }`}>
-              <button
-                onClick={() => setCanvasMode('select')}
-                className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-                  canvasMode === 'select'
-                    ? 'bg-blue-600 text-white shadow-2xs font-bold'
-                    : cadTheme === 'dark'
-                    ? 'text-slate-400 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-                title={tc('controls.selectMode')}
-              >
-                <MousePointer className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setCanvasMode('pan')}
-                className={`p-1.5 rounded-lg cursor-pointer transition-colors flex items-center gap-1 ${
-                  canvasMode === 'pan'
-                    ? 'bg-blue-600 text-white shadow-2xs font-bold'
-                    : cadTheme === 'dark'
-                    ? 'text-slate-400 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-                title={tc('controls.panModeTip')}
-              >
-                <Hand className="w-3.5 h-3.5" />
-                <span className="text-[10px] font-bold hidden sm:inline">{tc('controls.panMode')}</span>
-              </button>
-            </div>
-            <div className={`w-[1px] h-4 mx-0.5 ${cadTheme === 'dark' ? 'bg-slate-800' : 'bg-slate-200'}`} />
-
-            <button
-              onClick={() => setZoom((z) => Math.max(0.4, Number((z - 0.1).toFixed(2))))}
-              className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-                cadTheme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
-              }`}
-              title={tc('controls.zoomOut')}
-            >
-              <ZoomOut className="w-3.5 h-3.5" />
-            </button>
-            <span className={`font-mono font-bold text-[11px] px-1 min-w-[42px] text-center ${
-              cadTheme === 'dark' ? 'text-slate-300' : 'text-slate-700'
-            }`}>
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.1).toFixed(2))))}
-              className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-                cadTheme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
-              }`}
-              title={tc('controls.zoomIn')}
-            >
-              <ZoomIn className="w-3.5 h-3.5" />
-            </button>
-            <div className={`w-[1px] h-4 mx-0.5 ${cadTheme === 'dark' ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <button
-              onClick={handleResetView}
-              className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-                cadTheme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-100 text-slate-600 hover:text-slate-900'
-              }`}
-              title={tc('controls.resetView')}
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
-            <div className={`w-[1px] h-4 mx-0.5 ${cadTheme === 'dark' ? 'bg-slate-800' : 'bg-slate-200'}`} />
-            <button
-              onClick={() => setGridMode((m) => (m === 'dots' ? 'lines' : m === 'lines' ? 'clean' : 'dots'))}
-              className={`px-2 py-1 rounded-lg font-mono font-bold text-[10px] cursor-pointer transition-colors flex items-center gap-1 ${
-                cadTheme === 'dark' ? 'hover:bg-slate-800 text-slate-400 hover:text-blue-400' : 'hover:bg-slate-100 text-slate-600 hover:text-indigo-600'
-              }`}
-              title={tc('controls.gridTip', { pattern: gridMode === 'dots' ? tc('controls.gridDotted') : gridMode === 'lines' ? tc('controls.gridSquared') : tc('controls.gridPlain') })}
-            >
-              <span>{gridMode === 'dots' ? tc('controls.gridDots') : gridMode === 'lines' ? tc('controls.gridLines') : tc('controls.gridClean')}</span>
-            </button>
-          </div>
+          <ZoomControls cadTheme={cadTheme} canvasMode={canvasMode} setCanvasMode={setCanvasMode} zoom={zoom} setZoom={setZoom} handleResetView={handleResetView} gridMode={gridMode} setGridMode={setGridMode} />
         </div>
 
         {/* Bottom Bar: Desktop Status Bar vs Web Live Analyzer */}
